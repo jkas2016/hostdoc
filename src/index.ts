@@ -5,7 +5,8 @@ import { runSetup } from "./commands/setup.js";
 import { runInit } from "./commands/init.js";
 import { runProvision } from "./commands/provision.js";
 import { runDeprovision } from "./commands/deprovision.js";
-import { infraDir } from "./lib/config.js";
+import { runDeprovisionSelfHosted } from "./commands/deprovision-selfhosted.js";
+import { infraDir, loadConfig } from "./lib/config.js";
 import { runPublish } from "./commands/publish.js";
 import { listDocs, formatRows } from "./commands/list.js";
 import { runRm } from "./commands/rm.js";
@@ -199,6 +200,18 @@ program
   .option("--approve", "auto-approve terraform destroy (non-interactive; for agents/automation)")
   .action((opts) => {
     try {
+      if (loadConfig()?.serveRoot) {
+        const outcome = runDeprovisionSelfHosted();
+        if (outcome.kind === "needs-root") {
+          console.log("Run these as root to remove the Caddy service:\n");
+          for (const cmd of outcome.sudoCommands) console.log(`  ${cmd}`);
+        } else {
+          console.log(
+            "Self-hosted Caddy service removed. Published files and the Caddy binary were kept.",
+          );
+        }
+        return;
+      }
       runDeprovision({
         dir: opts.dir,
         approve: opts.approve,
