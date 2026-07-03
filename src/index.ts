@@ -11,7 +11,7 @@ import { listDocs, formatRows } from "./commands/list.js";
 import { runRm } from "./commands/rm.js";
 import { runOpen, openPublishedUrl } from "./commands/open.js";
 import { describeConfig } from "./commands/config.js";
-import { runSetupSelfHosted } from "./commands/setup-selfhosted.js";
+import { runSetupSelfHosted, runInstallSelfHosted } from "./commands/setup-selfhosted.js";
 import { onPath } from "./lib/which.js";
 
 // package.json lives outside rootDir (src), so read it at runtime instead of
@@ -72,8 +72,44 @@ program
   .option("--scheme <scheme>", "http|https (self-hosted)")
   .option("--nginx", "emit an nginx config snippet (self-hosted)")
   .option("--caddy", "emit a Caddy config snippet even if nginx is detected (self-hosted)")
+  .option("--install", "download + install Caddy and register a boot service (self-hosted)")
   .action(async (opts) => {
     try {
+      if (opts.serveRoot && opts.install) {
+        const outcome = await runInstallSelfHosted({
+          serveRoot: opts.serveRoot,
+          host: opts.host,
+          port: opts.port ? Number(opts.port) : undefined,
+          scheme: opts.scheme,
+          nginx: opts.nginx,
+          caddy: opts.caddy,
+          nginxDetected: onPath("nginx"),
+        });
+        if (outcome.kind === "snippet") {
+          console.log(`Configured self-hosted mode; serve root: ${outcome.cfg.serveRoot}`);
+          console.log(
+            "\nnginx is not auto-installed (not a single static binary). Add this nginx config, then reload nginx:\n",
+          );
+          console.log(outcome.snippet);
+          console.log(`\n${outcome.warning}`);
+          return;
+        }
+        console.log(
+          `Configured self-hosted mode; serve root: ${outcome.cfg.serveRoot}`,
+        );
+        console.log(
+          `Caddy: ${outcome.caddyBin}${outcome.reused ? " (reused)" : " (downloaded)"}`,
+        );
+        console.log(`Caddyfile: ${outcome.caddyfilePath}`);
+        if (outcome.kind === "needs-root") {
+          console.log("\nRun these as root to register the boot service:\n");
+          for (const cmd of outcome.sudoCommands) console.log(`  ${cmd}`);
+        } else {
+          console.log("\nCaddy service installed and started (survives reboot).");
+        }
+        console.log(`\n${outcome.warning}`);
+        return;
+      }
       if (opts.serveRoot) {
         const { cfg, server, snippet, warning } = runSetupSelfHosted({
           serveRoot: opts.serveRoot,

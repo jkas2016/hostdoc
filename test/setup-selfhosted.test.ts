@@ -1,9 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chooseServer, runSetupSelfHosted } from "../src/commands/setup-selfhosted.js";
+import {
+  chooseServer,
+  runSetupSelfHosted,
+  runInstallSelfHosted,
+} from "../src/commands/setup-selfhosted.js";
 import { loadConfig } from "../src/lib/config.js";
+import { caddyfilePath, stagedServicePath } from "../src/lib/installer.js";
 
 describe("chooseServer", () => {
   it("defaults to caddy", () => expect(chooseServer({ nginxDetected: false })).toBe("caddy"));
@@ -34,5 +39,65 @@ describe("runSetupSelfHosted", () => {
     const out = runSetupSelfHosted({ serveRoot: serve, nginx: true, nginxDetected: false });
     expect(out.server).toBe("nginx");
     expect(out.snippet).toContain("location ~ ^/_ { return 403; }");
+  });
+});
+
+describe("runInstallSelfHosted", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "sf-install-cfg-"));
+    process.env.XDG_CONFIG_HOME = dir;
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    delete process.env.XDG_CONFIG_HOME;
+  });
+
+  function serveRoot(): string {
+    return mkdtempSync(join(tmpdir(), "sf-serve-"));
+  }
+
+  const reuse = { installer: { whichCaddy: () => "/usr/bin/caddy" }, isRoot: () => false };
+
+  it("nginx choice falls back to a manual snippet (no install)", async () => {
+    const out = await runInstallSelfHosted(
+      { serveRoot: serveRoot(), nginx: true, nginxDetected: false },
+      reuse,
+    );
+    expect(out.kind).toBe("snippet");
+    if (out.kind === "snippet") expect(out.snippet).toContain("server {");
+  });
+
+  it("non-root Caddy install stages files and returns sudo commands", async () => {
+    const out = await runInstallSelfHosted(
+      { serveRoot: serveRoot(), host: "docs.example.com", nginxDetected: false },
+      reuse,
+    );
+    expect(out.kind).toBe("needs-root");
+    if (out.kind === "needs-root") {
+      expect(out.caddyBin).toBe("/usr/bin/caddy");
+      expect(out.sudoCommands.join("\n")).toMatch(/cp .*(hostdoc-caddy\.service|com\.hostdoc\.caddy\.plist)/);
+    }
+    // Caddyfile + staged service file were written (user-writable), config saved.
+    expect(existsSync(caddyfilePath())).toBe(true);
+    expect(readFileSync(caddyfilePath(), "utf8")).toContain("docs.example.com");
+    expect(existsSync(stagedServicePath())).toBe(true);
+  });
+
+  it("root Caddy install runs installService", async () => {
+    const calls: string[][] = [];
+    const out = await runInstallSelfHosted(
+      { serveRoot: serveRoot(), nginxDetected: false },
+      {
+        isRoot: () => true,
+        installer: {
+          whichCaddy: () => "/usr/bin/caddy",
+          copy: () => {},
+          run: (cmd, args) => calls.push([cmd, ...args]),
+        },
+      },
+    );
+    expect(out.kind).toBe("installed");
+    expect(calls.length).toBeGreaterThan(0);
   });
 });
