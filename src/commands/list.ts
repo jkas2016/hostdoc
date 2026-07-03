@@ -15,6 +15,7 @@ export async function listDocs(
   const backend = makeBackend(cfg, { profile: flags.profile });
   const keys = await backend.list("_meta/");
 
+  // Fetch sidecars in parallel; a corrupt/missing one is skipped, not fatal.
   const settled = await Promise.all(
     keys.map(async (key): Promise<DocRow | null> => {
       try {
