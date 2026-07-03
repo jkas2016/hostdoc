@@ -1,7 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { describe, it, expect, beforeEach } from "vitest";
+import { writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { runDeprovisionSelfHosted } from "../src/commands/deprovision-selfhosted.js";
 import { caddyfilePath, stagedServicePath, systemServicePath } from "../src/lib/installer.js";
 

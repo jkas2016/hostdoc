@@ -124,8 +124,10 @@ export function removeService(d: Deps = {}, plat: Platform = detectPlatform()): 
   const deps = withDefaults(d);
   const sys = systemServicePath(plat);
   if (plat.os === "darwin") {
-    if (deps.exists(sys)) deps.run("launchctl", ["bootout", `system/${LAUNCHD_LABEL}`]);
-    deps.remove(sys);
+    if (deps.exists(sys)) {
+      deps.run("launchctl", ["bootout", `system/${LAUNCHD_LABEL}`]);
+      deps.remove(sys);
+    }
   } else {
     if (deps.exists(sys)) {
       deps.run("systemctl", ["disable", "--now", SYSTEMD_UNIT]);

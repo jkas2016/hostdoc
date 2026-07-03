@@ -13,6 +13,11 @@ import {
   type Deps,
 } from "../lib/installer.js";
 
+const SECURITY_WARNING = [
+  "Security: hostdoc only serves the serve directory; listing is off and /_* is blocked.",
+  "Network exposure (port-forwarding, firewall, router) is your responsibility — expose only what you intend.",
+].join("\n");
+
 export type Server = "caddy" | "nginx";
 
 /** Default Caddy; nginx only when explicitly requested or detected. --caddy wins. */
@@ -56,18 +61,8 @@ export function runSetupSelfHosted(args: SelfHostedSetupArgs): {
   const snippetOpts = { serveRoot: args.serveRoot, host: args.host, port: args.port };
   const snippet = server === "nginx" ? nginxSnippet(snippetOpts) : caddySnippet(snippetOpts);
 
-  const warning = [
-    "Security: hostdoc only writes into the serve directory; listing is off and /_* is blocked.",
-    "Network exposure (port-forwarding, firewall, router) is your responsibility — expose only what you intend.",
-  ].join("\n");
-
-  return { cfg, server, snippet, warning };
+  return { cfg, server, snippet, warning: SECURITY_WARNING };
 }
-
-const INSTALL_WARNING = [
-  "Security: hostdoc only serves the serve directory; listing is off and /_* is blocked.",
-  "Network exposure (port-forwarding, firewall, router) is your responsibility — expose only what you intend.",
-].join("\n");
 
 export type InstallOutcome =
   | { kind: "snippet"; cfg: Config; server: Server; snippet: string; warning: string }
@@ -120,7 +115,7 @@ export async function runInstallSelfHosted(
       host: args.host,
       port: args.port,
     });
-    return { kind: "snippet", cfg, server, snippet, warning: INSTALL_WARNING };
+    return { kind: "snippet", cfg, server, snippet, warning: SECURITY_WARNING };
   }
 
   // Write the Caddyfile (reuse the Phase 1 generator) to a user-writable path.
@@ -142,10 +137,10 @@ export async function runInstallSelfHosted(
       reused,
       caddyfilePath: cfPath,
       sudoCommands: sudoInstallCommands(plat),
-      warning: INSTALL_WARNING,
+      warning: SECURITY_WARNING,
     };
   }
 
   installService(deps.installer, plat);
-  return { kind: "installed", cfg, caddyBin, reused, caddyfilePath: cfPath, warning: INSTALL_WARNING };
+  return { kind: "installed", cfg, caddyBin, reused, caddyfilePath: cfPath, warning: SECURITY_WARNING };
 }
