@@ -11,6 +11,8 @@ import { listDocs, formatRows } from "./commands/list.js";
 import { runRm } from "./commands/rm.js";
 import { runOpen, openPublishedUrl } from "./commands/open.js";
 import { describeConfig } from "./commands/config.js";
+import { runSetupSelfHosted } from "./commands/setup-selfhosted.js";
+import { onPath } from "./lib/which.js";
 
 // package.json lives outside rootDir (src), so read it at runtime instead of
 // importing it. From dist/index.js or src/index.ts, `../package.json` is the
@@ -37,7 +39,11 @@ function withCommon(cmd: Command): Command {
     .option("--region <region>", "AWS region")
     .option("--bucket <name>", "override bucket")
     .option("--domain <domain>", "override domain (cloudfront mode)")
-    .option("--distribution <id>", "override distribution id (cloudfront mode)");
+    .option("--distribution <id>", "override distribution id (cloudfront mode)")
+    .option("--serve-root <path>", "local serve directory (self-hosted mode)")
+    .option("--host <host>", "public host: DDNS/domain/static IP (self-hosted mode)")
+    .option("--port <port>", "non-standard port (self-hosted mode)")
+    .option("--scheme <scheme>", "http|https (self-hosted mode)");
 }
 
 function overrides(o: OptionValues) {
@@ -47,17 +53,48 @@ function overrides(o: OptionValues) {
     bucket: o.bucket as string | undefined,
     domain: o.domain as string | undefined,
     distribution: o.distribution as string | undefined,
+    serveRoot: o.serveRoot as string | undefined,
+    host: o.host as string | undefined,
+    port: o.port ? Number(o.port) : undefined,
+    scheme: o.scheme as "http" | "https" | undefined,
   };
 }
 
 program
   .command("setup")
-  .description("Create a public S3 static-website bucket and save config")
-  .requiredOption("--bucket <name>", "bucket name to create")
-  .requiredOption("--region <region>", "AWS region for the bucket")
+  .description("Create hosting infra and save config: s3-website (--bucket/--region) or self-hosted (--serve-root)")
+  .option("--bucket <name>", "bucket name to create (s3-website)")
+  .option("--region <region>", "AWS region for the bucket (s3-website)")
   .option("--profile <name>", "AWS profile")
+  .option("--serve-root <path>", "local serve directory (self-hosted)")
+  .option("--host <host>", "public host: DDNS/domain/static IP (self-hosted)")
+  .option("--port <port>", "non-standard port (self-hosted)")
+  .option("--scheme <scheme>", "http|https (self-hosted)")
+  .option("--nginx", "emit an nginx config snippet (self-hosted)")
+  .option("--caddy", "emit a Caddy config snippet even if nginx is detected (self-hosted)")
   .action(async (opts) => {
     try {
+      if (opts.serveRoot) {
+        const { cfg, server, snippet, warning } = runSetupSelfHosted({
+          serveRoot: opts.serveRoot,
+          host: opts.host,
+          port: opts.port ? Number(opts.port) : undefined,
+          scheme: opts.scheme,
+          nginx: opts.nginx,
+          caddy: opts.caddy,
+          nginxDetected: onPath("nginx"),
+        });
+        console.log(`Configured self-hosted mode; serve root: ${cfg.serveRoot}`);
+        console.log(`\nAdd this ${server} config, then reload your web server:\n`);
+        console.log(snippet);
+        console.log(`\n${warning}`);
+        return;
+      }
+      if (!opts.bucket || !opts.region) {
+        throw new Error(
+          "setup requires --bucket and --region (s3-website), or --serve-root (self-hosted).",
+        );
+      }
       const cfg = await runSetup({
         bucket: opts.bucket,
         region: opts.region,
