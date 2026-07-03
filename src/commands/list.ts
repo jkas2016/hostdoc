@@ -1,5 +1,5 @@
-import { makeS3, listKeys, getJson } from "../lib/aws.js";
 import { resolveConfig, type Overrides } from "../lib/config.js";
+import { makeBackend } from "../lib/backend.js";
 import { buildPublicUrl } from "../lib/url.js";
 import { isValidMeta, type Meta } from "../lib/meta.js";
 
@@ -11,14 +11,13 @@ export async function listDocs(
   flags: Overrides & { profile?: string },
 ): Promise<DocRow[]> {
   const cfg = resolveConfig(flags);
-  const s3 = makeS3({ region: cfg.region, profile: flags.profile });
-  const keys = await listKeys(s3, cfg.bucket, "_meta/");
+  const backend = makeBackend(cfg, { profile: flags.profile });
+  const keys = await backend.list("_meta/");
 
-  // Fetch sidecars in parallel; a corrupt/missing one is skipped, not fatal.
   const settled = await Promise.all(
     keys.map(async (key): Promise<DocRow | null> => {
       try {
-        const meta = await getJson<unknown>(s3, cfg.bucket, key);
+        const meta = await backend.getJson<unknown>(key);
         if (!isValidMeta(meta)) {
           console.warn(`Skipping ${key}: not a valid document sidecar.`);
           return null;
