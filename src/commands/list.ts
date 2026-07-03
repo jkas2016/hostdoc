@@ -1,4 +1,5 @@
 import { resolveConfig, type Overrides } from "../lib/config.js";
+import { ensureHost } from "../lib/host.js";
 import { makeBackend } from "../lib/backend.js";
 import { buildPublicUrl } from "../lib/url.js";
 import { isValidMeta, type Meta } from "../lib/meta.js";
@@ -10,7 +11,7 @@ export interface DocRow extends Meta {
 export async function listDocs(
   flags: Overrides & { profile?: string },
 ): Promise<DocRow[]> {
-  const cfg = resolveConfig(flags);
+  const cfg = await ensureHost(resolveConfig(flags));
   const backend = makeBackend(cfg, { profile: flags.profile });
   const keys = await backend.list("_meta/");
 

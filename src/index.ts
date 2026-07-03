@@ -162,7 +162,7 @@ withCommon(program.command("publish <path>"))
         ...overrides(opts),
       });
       console.log(url);
-      if (opts.open && !opts.dryRun) openPublishedUrl(url, overrides(opts));
+      if (opts.open && !opts.dryRun) await openPublishedUrl(url, overrides(opts));
     } catch (err) {
       fail(err);
     }
@@ -193,9 +193,9 @@ withCommon(program.command("rm <id>"))
 
 withCommon(program.command("open <id>"))
   .description("Open a document's URL in your browser (does not verify the document exists)")
-  .action((id, opts) => {
+  .action(async (id, opts) => {
     try {
-      console.log(runOpen({ id, ...overrides(opts) }));
+      console.log(await runOpen({ id, ...overrides(opts) }));
     } catch (err) {
       fail(err);
     }

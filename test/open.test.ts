@@ -43,27 +43,27 @@ describe("openInBrowser", () => {
 });
 
 describe("resolveOpenUrl", () => {
-  it("builds the URL for a code", () => {
-    expect(resolveOpenUrl({ id: "abc" })).toBe(
+  it("builds the URL for a code", async () => {
+    expect(await resolveOpenUrl({ id: "abc" })).toBe(
       "http://b.s3-website-us-east-1.amazonaws.com/abc/",
     );
   });
 
   it.each(["a b", "../escape", "x?y", "x#y", "_meta"])(
     "rejects invalid id %j",
-    (id) => {
-      expect(() => resolveOpenUrl({ id })).toThrow(/invalid id/i);
+    async (id) => {
+      await expect(resolveOpenUrl({ id })).rejects.toThrow(/invalid id/i);
     },
   );
 
-  it("accepts an uppercase-containing generated code", () => {
-    expect(resolveOpenUrl({ id: "spinIYr" })).toBe(
+  it("accepts an uppercase-containing generated code", async () => {
+    expect(await resolveOpenUrl({ id: "spinIYr" })).toBe(
       "http://b.s3-website-us-east-1.amazonaws.com/spinIYr/",
     );
   });
 
-  it("builds the URL for a nested path", () => {
-    expect(resolveOpenUrl({ id: "team/q1/report" })).toBe(
+  it("builds the URL for a nested path", async () => {
+    expect(await resolveOpenUrl({ id: "team/q1/report" })).toBe(
       "http://b.s3-website-us-east-1.amazonaws.com/team/q1/report/",
     );
   });

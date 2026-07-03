@@ -24,5 +24,16 @@ export function buildPublicUrl(cfg: Config, code: string): string {
   if (cfg.mode === "cloudfront") {
     return `https://${cfg.domain}/${code}/`;
   }
+  if (cfg.mode === "self-hosted") {
+    if (!cfg.host) {
+      throw new Error(
+        "self-hosted URL requires a resolved host; call ensureHost() before buildPublicUrl().",
+      );
+    }
+    const scheme = cfg.scheme ?? "http";
+    const defaultPort = scheme === "https" ? 443 : 80;
+    const portPart = cfg.port && cfg.port !== defaultPort ? `:${cfg.port}` : "";
+    return `${scheme}://${cfg.host}${portPart}/${code}/`;
+  }
   return `${cfg.websiteEndpoint}/${code}/`;
 }
