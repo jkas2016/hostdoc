@@ -26,6 +26,10 @@ const ENV_KEYS = [
   "HOSTDOC_REGION",
   "HOSTDOC_DOMAIN",
   "HOSTDOC_DISTRIBUTION",
+  "HOSTDOC_SERVE_ROOT",
+  "HOSTDOC_HOST",
+  "HOSTDOC_PORT",
+  "HOSTDOC_SCHEME",
 ];
 const saved: Record<string, string | undefined> = {};
 
@@ -135,5 +139,38 @@ describe("resolveConfig", () => {
     expect(() =>
       resolveConfig({ bucket: "b", region: "us-east-1", distribution: "E1" }),
     ).toThrow(/'distributionId' set without 'domain'/);
+  });
+
+  it("derives self-hosted mode from serveRoot", () => {
+    const cfg = resolveConfig({ serveRoot: "/srv/www" });
+    expect(cfg.mode).toBe("self-hosted");
+    expect(cfg.serveRoot).toBe("/srv/www");
+  });
+
+  it("self-hosted carries host/port/scheme when set", () => {
+    const cfg = resolveConfig({
+      serveRoot: "/srv/www",
+      host: "docs.example.com",
+      port: 8080,
+      scheme: "https",
+    });
+    expect(cfg).toMatchObject({
+      mode: "self-hosted",
+      host: "docs.example.com",
+      port: 8080,
+      scheme: "https",
+    });
+  });
+
+  it("self-hosted reads serveRoot from env", () => {
+    process.env.HOSTDOC_SERVE_ROOT = "/env/www";
+    expect(resolveConfig({}).mode).toBe("self-hosted");
+    expect(resolveConfig({}).serveRoot).toBe("/env/www");
+  });
+
+  it("rejects mixing serveRoot with AWS fields (ambiguous mode)", () => {
+    expect(() =>
+      resolveConfig({ serveRoot: "/srv/www", bucket: "b", region: "us-east-1" }),
+    ).toThrow(/Ambiguous|self-hosted/i);
   });
 });

@@ -43,8 +43,13 @@ export class S3Backend implements StorageBackend {
   }
 }
 
-/** Pick a backend from the resolved config. Cloud modes only (self-hosted added later). */
+/** Pick a backend from the resolved config. */
 export function makeBackend(cfg: Config, opts: { profile?: string }): StorageBackend {
+  if (cfg.mode === "self-hosted") {
+    if (!cfg.serveRoot) throw new Error("self-hosted config is missing serveRoot.");
+    return new LocalFsBackend(cfg.serveRoot);
+  }
+  if (!cfg.bucket) throw new Error("cloud config is missing bucket.");
   return new S3Backend(makeS3({ region: cfg.region, profile: opts.profile }), cfg.bucket);
 }
 
