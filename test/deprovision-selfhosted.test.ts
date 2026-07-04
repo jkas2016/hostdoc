@@ -41,14 +41,46 @@ describe("runDeprovisionSelfHosted", () => {
     expect(calls.length).toBeGreaterThan(0);
   });
 
-  it("windows non-admin removal deletes user files and returns privileged commands", () => {
-    const out = runDeprovisionSelfHosted({
-      isPrivileged: () => false,
-      plat: { os: "windows", arch: "amd64" },
-    });
+});
+
+describe("runDeprovisionSelfHosted (windows)", () => {
+  const win = { os: "windows", arch: "amd64" } as const;
+  beforeEach(() => {
+    mkdirSync(dirname(stagedServicePath(win)), { recursive: true });
+    writeFileSync(stagedServicePath(win), "<service/>\n"); // caddy-service.xml
+    mkdirSync(dirname(caddyfilePath()), { recursive: true });
+    writeFileSync(caddyfilePath(), "127.0.0.1:8087 {\n}\n");
+  });
+
+  it("keeps the xml so the emitted stop/uninstall commands still work when not admin", () => {
+    const out = runDeprovisionSelfHosted({ isPrivileged: () => false, plat: win });
     expect(out.kind).toBe("needs-privilege");
     if (out.kind === "needs-privilege") {
       expect(out.privilegedCommands.join("\n")).toMatch(/caddy-service\.exe" uninstall/);
     }
+    // WinSW loads caddy-service.xml for every command — it must NOT be pre-deleted,
+    // or the stop/uninstall commands we just told the user to run would fail.
+    expect(existsSync(stagedServicePath(win))).toBe(true);
+  });
+
+  it("tears the service down BEFORE removing the xml when admin", () => {
+    let xmlPresentDuringTeardown: boolean | undefined;
+    const out = runDeprovisionSelfHosted({
+      isPrivileged: () => true,
+      plat: win,
+      installer: {
+        exists: () => true,
+        run: (_cmd, args) => {
+          if (args.includes("stop") || args.includes("uninstall")) {
+            xmlPresentDuringTeardown = existsSync(stagedServicePath(win));
+          }
+        },
+      },
+    });
+    expect(out.kind).toBe("removed");
+    // WinSW stop/uninstall must run while the xml still exists, then the files go.
+    expect(xmlPresentDuringTeardown).toBe(true);
+    expect(existsSync(stagedServicePath(win))).toBe(false);
+    expect(existsSync(caddyfilePath())).toBe(false);
   });
 });
