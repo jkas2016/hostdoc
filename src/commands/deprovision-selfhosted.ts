@@ -1,10 +1,11 @@
 import { rmSync } from "node:fs";
+import { detectPlatform, type Platform } from "../lib/platform.js";
 import {
   removeService,
   privilegedRemoveCommands,
   caddyfilePath,
   stagedServicePath,
-  isRoot as realIsRoot,
+  isPrivileged as realIsPrivileged,
   type Deps,
 } from "../lib/installer.js";
 
@@ -20,14 +21,15 @@ export type SelfHostedDeprovisionOutcome =
  * sudo commands are returned.
  */
 export function runDeprovisionSelfHosted(
-  deps: { installer?: Deps; isRoot?: () => boolean } = {},
+  deps: { installer?: Deps; isPrivileged?: () => boolean; plat?: Platform } = {},
 ): SelfHostedDeprovisionOutcome {
-  const isRoot = deps.isRoot ?? realIsRoot;
+  const plat = deps.plat ?? detectPlatform();
+  const privileged = deps.isPrivileged ?? (() => realIsPrivileged(plat, deps.installer));
   rmSync(caddyfilePath(), { force: true });
-  rmSync(stagedServicePath(), { force: true });
-  if (!isRoot()) {
-    return { kind: "needs-privilege", privilegedCommands: privilegedRemoveCommands() };
+  rmSync(stagedServicePath(plat), { force: true });
+  if (!privileged()) {
+    return { kind: "needs-privilege", privilegedCommands: privilegedRemoveCommands(plat) };
   }
-  removeService(deps.installer);
+  removeService(deps.installer, plat);
   return { kind: "removed" };
 }

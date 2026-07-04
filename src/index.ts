@@ -103,7 +103,11 @@ program
         );
         console.log(`Caddyfile: ${outcome.caddyfilePath}`);
         if (outcome.kind === "needs-privilege") {
-          console.log("\nRun these as root to register the boot service:\n");
+          console.log(
+            process.platform === "win32"
+              ? "\nOpen an elevated (Administrator) PowerShell and run:\n"
+              : "\nRun these as root to register the boot service:\n",
+          );
           for (const cmd of outcome.privilegedCommands) console.log(`  ${cmd}`);
         } else {
           console.log("\nCaddy service installed and started (survives reboot).");
@@ -209,7 +213,11 @@ program
       if (selfHosted) {
         const outcome = runDeprovisionSelfHosted();
         if (outcome.kind === "needs-privilege") {
-          console.log("Run these as root to remove the Caddy service:\n");
+          console.log(
+            process.platform === "win32"
+              ? "Open an elevated (Administrator) PowerShell and run:\n"
+              : "Run these as root to remove the Caddy service:\n",
+          );
           for (const cmd of outcome.privilegedCommands) console.log(`  ${cmd}`);
         } else {
           console.log(

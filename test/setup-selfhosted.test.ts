@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,7 +57,11 @@ describe("runInstallSelfHosted", () => {
     return mkdtempSync(join(tmpdir(), "sf-serve-"));
   }
 
-  const reuse = { installer: { whichCaddy: () => "/usr/bin/caddy" }, isRoot: () => false };
+  const reuse = {
+    installer: { whichCaddy: () => "/usr/bin/caddy" },
+    isPrivileged: () => false,
+    plat: { os: "linux", arch: "amd64" } as const,
+  };
 
   it("nginx choice falls back to a manual snippet (no install)", async () => {
     const out = await runInstallSelfHosted(
@@ -81,7 +85,7 @@ describe("runInstallSelfHosted", () => {
     // Caddyfile + staged service file were written (user-writable), config saved.
     expect(existsSync(caddyfilePath())).toBe(true);
     expect(readFileSync(caddyfilePath(), "utf8")).toContain("docs.example.com");
-    expect(existsSync(stagedServicePath())).toBe(true);
+    expect(existsSync(stagedServicePath(reuse.plat))).toBe(true);
   });
 
   it("root Caddy install runs installService", async () => {
@@ -89,7 +93,8 @@ describe("runInstallSelfHosted", () => {
     const out = await runInstallSelfHosted(
       { serveRoot: serveRoot(), nginxDetected: false },
       {
-        isRoot: () => true,
+        isPrivileged: () => true,
+        plat: { os: "linux", arch: "amd64" },
         installer: {
           whichCaddy: () => "/usr/bin/caddy",
           copy: () => {},
@@ -99,5 +104,28 @@ describe("runInstallSelfHosted", () => {
     );
     expect(out.kind).toBe("installed");
     expect(calls.length).toBeGreaterThan(0);
+  });
+
+  it("windows non-admin install downloads caddy + WinSW and returns privileged commands", async () => {
+    const fetched: string[] = [];
+    const fetchFn = vi.fn(async (u: string) => {
+      fetched.push(String(u));
+      return { ok: true, arrayBuffer: async () => new TextEncoder().encode("B").buffer };
+    }) as never;
+    const out = await runInstallSelfHosted(
+      { serveRoot: serveRoot(), host: "docs.example.com", nginxDetected: false },
+      {
+        isPrivileged: () => false,
+        plat: { os: "windows", arch: "amd64" },
+        installer: { whichCaddy: () => null, exists: () => false, fetchFn, mkdirp: () => {}, writeFile: () => {}, chmod: () => {} },
+      },
+    );
+    expect(out.kind).toBe("needs-privilege");
+    if (out.kind === "needs-privilege") {
+      expect(out.privilegedCommands.join("\n")).toMatch(/caddy-service\.exe" install/);
+      expect(out.privilegedCommands.join("\n")).not.toContain("sudo");
+    }
+    expect(fetched.some((u) => u.includes("caddyserver.com/api/download?os=windows"))).toBe(true);
+    expect(fetched.some((u) => u.includes("winsw/releases/download"))).toBe(true);
   });
 });

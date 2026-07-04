@@ -2,14 +2,15 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { saveConfig, type Config } from "../lib/config.js";
 import { caddySnippet, nginxSnippet } from "../lib/snippet.js";
-import { detectPlatform } from "../lib/platform.js";
+import { detectPlatform, type Platform } from "../lib/platform.js";
 import {
   downloadCaddy,
+  downloadWinsw,
   writeServiceFile,
   installService,
   privilegedInstallCommands,
   caddyfilePath,
-  isRoot as realIsRoot,
+  isPrivileged as realIsPrivileged,
   type Deps,
 } from "../lib/installer.js";
 
@@ -93,10 +94,10 @@ export type InstallOutcome =
  */
 export async function runInstallSelfHosted(
   args: SelfHostedSetupArgs,
-  deps: { installer?: Deps; isRoot?: () => boolean } = {},
+  deps: { installer?: Deps; isPrivileged?: () => boolean; plat?: Platform } = {},
 ): Promise<InstallOutcome> {
-  const plat = detectPlatform(); // throws on win32 before any side effect
-  const isRoot = deps.isRoot ?? realIsRoot;
+  const plat = deps.plat ?? detectPlatform(); // windows/darwin/linux (throws only on NAS)
+  const privileged = deps.isPrivileged ?? (() => realIsPrivileged(plat, deps.installer));
 
   mkdirSync(args.serveRoot, { recursive: true });
   const cfg: Config = {
@@ -126,10 +127,11 @@ export async function runInstallSelfHosted(
     caddySnippet({ serveRoot: args.serveRoot, host: args.host, port: args.port }) + "\n",
   );
 
-  const { path: caddyBin, reused } = await downloadCaddy(deps.installer);
+  const { path: caddyBin, reused } = await downloadCaddy(deps.installer, plat);
+  if (plat.os === "windows") await downloadWinsw(deps.installer, plat);
   writeServiceFile(caddyBin, deps.installer, plat);
 
-  if (!isRoot()) {
+  if (!privileged()) {
     return {
       kind: "needs-privilege",
       cfg,
