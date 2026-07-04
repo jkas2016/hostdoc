@@ -12,7 +12,7 @@ import { join, dirname } from "node:path";
 import { configPath } from "./config.js";
 import { whichPath } from "./which.js";
 import { detectPlatform, caddyDownloadUrl, winswDownloadUrl, type Platform } from "./platform.js";
-import { launchdPlist, systemdUnit, LAUNCHD_LABEL, SYSTEMD_UNIT } from "./service.js";
+import { launchdPlist, systemdUnit, winswXml, LAUNCHD_LABEL, SYSTEMD_UNIT } from "./service.js";
 
 /** Injection seam so tests never execute commands, fetch, or touch system paths. */
 export interface Deps {
@@ -87,6 +87,7 @@ export function caddyBinDest(plat: Platform = detectPlatform()): string {
 
 /** User-writable staging path for the service file (copied to the system path). */
 export function stagedServicePath(plat: Platform = detectPlatform()): string {
+  if (plat.os === "windows") return join(serviceDir(), "caddy-service.xml");
   const base = dirname(configPath());
   return plat.os === "darwin"
     ? join(base, `${LAUNCHD_LABEL}.plist`)
@@ -144,6 +145,12 @@ export function writeServiceFile(
   plat: Platform = detectPlatform(),
 ): void {
   const deps = withDefaults(d);
+  if (plat.os === "windows") {
+    const staged = stagedServicePath(plat);
+    deps.mkdirp(dirname(staged));
+    deps.writeFile(staged, winswXml({ caddyBin, caddyfilePath: caddyfilePath() }));
+    return;
+  }
   const content =
     plat.os === "darwin"
       ? launchdPlist({ caddyBin, caddyfilePath: caddyfilePath() })
@@ -156,6 +163,12 @@ export function writeServiceFile(
 /** Copy the staged service file into place and enable it (requires root). */
 export function installService(d: Deps = {}, plat: Platform = detectPlatform()): void {
   const deps = withDefaults(d);
+  if (plat.os === "windows") {
+    const winsw = winswBinDest();
+    deps.run(winsw, ["install"]);
+    deps.run(winsw, ["start"]);
+    return;
+  }
   deps.copy(stagedServicePath(plat), systemServicePath(plat));
   if (plat.os === "darwin") {
     deps.run("launchctl", ["bootstrap", "system", systemServicePath(plat)]);
@@ -168,6 +181,14 @@ export function installService(d: Deps = {}, plat: Platform = detectPlatform()):
 /** Disable/stop the service and remove the system service file (requires root). */
 export function removeService(d: Deps = {}, plat: Platform = detectPlatform()): void {
   const deps = withDefaults(d);
+  if (plat.os === "windows") {
+    const winsw = winswBinDest();
+    if (deps.exists(winsw)) {
+      deps.run(winsw, ["stop"]);
+      deps.run(winsw, ["uninstall"]);
+    }
+    return;
+  }
   const sys = systemServicePath(plat);
   if (plat.os === "darwin") {
     if (deps.exists(sys)) {
@@ -185,6 +206,10 @@ export function removeService(d: Deps = {}, plat: Platform = detectPlatform()): 
 
 /** Exact privileged commands to finish install when hostdoc is not run as root. */
 export function privilegedInstallCommands(plat: Platform = detectPlatform()): string[] {
+  if (plat.os === "windows") {
+    const winsw = winswBinDest();
+    return [`"${winsw}" install`, `"${winsw}" start`];
+  }
   const staged = stagedServicePath(plat);
   const sys = systemServicePath(plat);
   if (plat.os === "darwin") {
@@ -199,6 +224,10 @@ export function privilegedInstallCommands(plat: Platform = detectPlatform()): st
 
 /** Exact privileged commands to remove the system service when not run as root. */
 export function privilegedRemoveCommands(plat: Platform = detectPlatform()): string[] {
+  if (plat.os === "windows") {
+    const winsw = winswBinDest();
+    return [`"${winsw}" stop`, `"${winsw}" uninstall`];
+  }
   const sys = systemServicePath(plat);
   if (plat.os === "darwin") {
     return [`sudo launchctl bootout system/${LAUNCHD_LABEL}`, `sudo rm -f ${sys}`];

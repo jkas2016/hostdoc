@@ -180,3 +180,44 @@ describe("isPrivileged", () => {
     expect(isPrivileged(windows, { isAdmin: () => false })).toBe(false);
   });
 });
+
+describe("windows service control", () => {
+  it("writeServiceFile writes caddy-service.xml into the service dir", () => {
+    const written: Array<[string, string]> = [];
+    writeServiceFile(
+      "C:\\svc\\caddy.exe",
+      { mkdirp: () => {}, writeFile: (p, data) => written.push([p, String(data)]) },
+      windows,
+    );
+    expect(written[0][0]).toMatch(/caddy-service\.xml$/);
+    expect(written[0][1]).toContain("<id>hostdoc-caddy</id>");
+    expect(written[0][1]).toContain("<executable>C:\\svc\\caddy.exe</executable>");
+  });
+
+  it("installService installs + starts via WinSW (no copy step)", () => {
+    const d = spyDeps();
+    installService(d, windows);
+    const flat = d.calls.map((c) => c.join(" "));
+    expect(flat.some((c) => c.endsWith("caddy-service.exe install"))).toBe(true);
+    expect(flat.some((c) => c.endsWith("caddy-service.exe start"))).toBe(true);
+    expect(flat.some((c) => c.startsWith("copy "))).toBe(false);
+  });
+
+  it("removeService stops + uninstalls via WinSW", () => {
+    const d = spyDeps({ exists: () => true });
+    removeService(d, windows);
+    const flat = d.calls.map((c) => c.join(" "));
+    expect(flat.some((c) => c.endsWith("caddy-service.exe stop"))).toBe(true);
+    expect(flat.some((c) => c.endsWith("caddy-service.exe uninstall"))).toBe(true);
+  });
+
+  it("privileged command builders reference WinSW without sudo (windows)", () => {
+    const inst = privilegedInstallCommands(windows).join("\n");
+    expect(inst).toMatch(/caddy-service\.exe" install/);
+    expect(inst).toMatch(/caddy-service\.exe" start/);
+    expect(inst).not.toContain("sudo");
+    const rem = privilegedRemoveCommands(windows).join("\n");
+    expect(rem).toMatch(/caddy-service\.exe" uninstall/);
+    expect(rem).not.toContain("sudo");
+  });
+});
