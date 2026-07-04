@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { configPath } from "./config.js";
 import { whichPath } from "./which.js";
-import { detectPlatform, caddyDownloadUrl, type Platform } from "./platform.js";
+import { detectPlatform, caddyDownloadUrl, winswDownloadUrl, type Platform } from "./platform.js";
 import { launchdPlist, systemdUnit, LAUNCHD_LABEL, SYSTEMD_UNIT } from "./service.js";
 
 /** Injection seam so tests never execute commands, fetch, or touch system paths. */
@@ -25,6 +25,7 @@ export interface Deps {
   exists?: (p: string) => boolean;
   remove?: (p: string) => void;
   whichCaddy?: () => string | null;
+  isAdmin?: () => boolean;
 }
 
 function withDefaults(d: Deps): Required<Deps> {
@@ -38,6 +39,7 @@ function withDefaults(d: Deps): Required<Deps> {
     exists: (p) => existsSync(p),
     remove: (p) => rmSync(p, { force: true }),
     whichCaddy: () => whichPath("caddy"),
+    isAdmin: () => probeWindowsAdmin(),
     ...d,
   };
 }
@@ -46,13 +48,40 @@ export function isRoot(): boolean {
   return typeof process.getuid === "function" && process.getuid() === 0;
 }
 
+/** Windows admin probe: `net session` exits 0 only for an elevated session. */
+function probeWindowsAdmin(): boolean {
+  try {
+    execFileSync("net", ["session"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when the current process can register a system service on this platform. */
+export function isPrivileged(plat: Platform = detectPlatform(), d: Deps = {}): boolean {
+  if (plat.os === "windows") return withDefaults(d).isAdmin();
+  return isRoot();
+}
+
 /** User-writable Caddyfile path (served config; read by the root service). */
 export function caddyfilePath(): string {
   return join(dirname(configPath()), "Caddyfile");
 }
 
+/** Windows service directory: caddy.exe + caddy-service.exe + caddy-service.xml co-located. */
+export function serviceDir(): string {
+  return join(dirname(configPath()), "service");
+}
+
+/** WinSW wrapper destination (renamed to caddy-service.exe per Caddy docs). */
+export function winswBinDest(): string {
+  return join(serviceDir(), "caddy-service.exe");
+}
+
 /** User-writable binary destination when Caddy is not already on PATH. */
-export function caddyBinDest(): string {
+export function caddyBinDest(plat: Platform = detectPlatform()): string {
+  if (plat.os === "windows") return join(serviceDir(), "caddy.exe");
   return join(homedir(), ".local", "bin", "caddy");
 }
 
@@ -74,20 +103,37 @@ export function systemServicePath(plat: Platform = detectPlatform()): string {
 /** Reuse caddy on PATH; else download the static binary to a user path. */
 export async function downloadCaddy(
   d: Deps = {},
+  plat: Platform = detectPlatform(),
 ): Promise<{ path: string; reused: boolean }> {
   const deps = withDefaults(d);
   const existing = deps.whichCaddy();
   if (existing) return { path: existing, reused: true };
-  const dest = caddyBinDest();
+  const dest = caddyBinDest(plat);
   if (deps.exists(dest)) return { path: dest, reused: true };
 
-  const url = caddyDownloadUrl(detectPlatform());
+  const url = caddyDownloadUrl(plat);
   const res = await deps.fetchFn(url);
   if (!res.ok) throw new Error(`Caddy download failed: HTTP ${res.status}.`);
   const buf = Buffer.from(await res.arrayBuffer());
   deps.mkdirp(dirname(dest));
   deps.writeFile(dest, buf);
   deps.chmod(dest, 0o755);
+  return { path: dest, reused: false };
+}
+
+/** Download the WinSW wrapper to the service dir (skipped if already present). */
+export async function downloadWinsw(
+  d: Deps = {},
+  plat: Platform = detectPlatform(),
+): Promise<{ path: string; reused: boolean }> {
+  const deps = withDefaults(d);
+  const dest = winswBinDest();
+  if (deps.exists(dest)) return { path: dest, reused: true };
+  const res = await deps.fetchFn(winswDownloadUrl(plat));
+  if (!res.ok) throw new Error(`WinSW download failed: HTTP ${res.status}.`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  deps.mkdirp(dirname(dest));
+  deps.writeFile(dest, buf);
   return { path: dest, reused: false };
 }
 

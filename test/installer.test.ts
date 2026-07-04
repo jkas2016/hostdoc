@@ -2,16 +2,21 @@ import { describe, it, expect, vi } from "vitest";
 import type { Deps } from "../src/lib/installer.js";
 import {
   downloadCaddy,
+  downloadWinsw,
   writeServiceFile,
   installService,
   removeService,
   privilegedInstallCommands,
   privilegedRemoveCommands,
+  isPrivileged,
+  caddyBinDest,
+  winswBinDest,
   systemServicePath,
 } from "../src/lib/installer.js";
 
 const linux = { os: "linux", arch: "amd64" } as const;
 const darwin = { os: "darwin", arch: "arm64" } as const;
+const windows = { os: "windows", arch: "amd64" } as const;
 
 function spyDeps(over: Partial<Deps> = {}): Required<Deps> & { calls: string[][] } {
   const calls: string[][] = [];
@@ -25,6 +30,7 @@ function spyDeps(over: Partial<Deps> = {}): Required<Deps> & { calls: string[][]
     exists: () => true,
     remove: (p) => calls.push(["remove", p]),
     whichCaddy: () => null,
+    isAdmin: () => true,
     ...over,
     calls,
   } as Required<Deps> & { calls: string[][] };
@@ -45,16 +51,19 @@ describe("downloadCaddy", () => {
       ok: true,
       arrayBuffer: async () => new TextEncoder().encode("BINARY").buffer,
     })) as never;
-    const out = await downloadCaddy({
-      whichCaddy: () => null,
-      exists: () => false,
-      fetchFn,
-      mkdirp: () => {},
-      writeFile: (p) => written.push(p),
-      chmod: (p, m) => chmodded.push([p, m]),
-    });
+    const out = await downloadCaddy(
+      {
+        whichCaddy: () => null,
+        exists: () => false,
+        fetchFn,
+        mkdirp: () => {},
+        writeFile: (p) => written.push(p),
+        chmod: (p, m) => chmodded.push([p, m]),
+      },
+      linux,
+    );
     expect(out.reused).toBe(false);
-    expect(out.path).toMatch(/caddy$/);
+    expect(out.path).toMatch(/[\\/]\.local[\\/]bin[\\/]caddy$/);
     expect(written).toContain(out.path);
     expect(chmodded[0][1]).toBe(0o755);
     expect(fetchFn).toHaveBeenCalledOnce();
@@ -120,5 +129,54 @@ describe("writeServiceFile", () => {
       writeFile: (p, data) => written.push([p, String(data)]),
     }, linux);
     expect(written[0][1]).toContain("ExecStart=/usr/local/bin/caddy run --config");
+  });
+});
+
+describe("windows leaf helpers", () => {
+  it("caddyBinDest points at caddy.exe under the service dir (windows)", () => {
+    expect(caddyBinDest(windows)).toMatch(/[\\/]service[\\/]caddy\.exe$/);
+  });
+  it("winswBinDest is caddy-service.exe under the service dir", () => {
+    expect(winswBinDest()).toMatch(/[\\/]service[\\/]caddy-service\.exe$/);
+  });
+  it("caddyBinDest stays at .local/bin/caddy on linux", () => {
+    expect(caddyBinDest(linux)).toMatch(/[\\/]\.local[\\/]bin[\\/]caddy$/);
+  });
+});
+
+describe("downloadWinsw", () => {
+  it("reuses an existing WinSW (no fetch)", async () => {
+    const fetchFn = vi.fn();
+    const out = await downloadWinsw({ exists: () => true, fetchFn }, windows);
+    expect(out.reused).toBe(true);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+  it("downloads and writes WinSW when absent", async () => {
+    const written: string[] = [];
+    const fetchFn = vi.fn(async () => ({
+      ok: true,
+      arrayBuffer: async () => new TextEncoder().encode("WINSW").buffer,
+    })) as never;
+    const out = await downloadWinsw(
+      { exists: () => false, fetchFn, mkdirp: () => {}, writeFile: (p) => written.push(p) },
+      windows,
+    );
+    expect(out.reused).toBe(false);
+    expect(out.path).toMatch(/caddy-service\.exe$/);
+    expect(written).toContain(out.path);
+    expect(fetchFn).toHaveBeenCalledOnce();
+  });
+  it("throws on a non-ok WinSW response", async () => {
+    const fetchFn = vi.fn(async () => ({ ok: false, status: 404 })) as never;
+    await expect(
+      downloadWinsw({ exists: () => false, fetchFn }, windows),
+    ).rejects.toThrow(/404/);
+  });
+});
+
+describe("isPrivileged", () => {
+  it("uses the injected isAdmin probe on windows", () => {
+    expect(isPrivileged(windows, { isAdmin: () => true })).toBe(true);
+    expect(isPrivileged(windows, { isAdmin: () => false })).toBe(false);
   });
 });
