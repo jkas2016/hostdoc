@@ -19,8 +19,8 @@ afterEach(() => {
 });
 
 describe("openPublishedUrl", () => {
-  it("forwards overrides so the opened URL matches the override config", () => {
-    const url = openPublishedUrl(
+  it("forwards overrides so the opened URL matches the override config", async () => {
+    const url = await openPublishedUrl(
       "http://envbkt.s3-website-us-east-1.amazonaws.com/abc/",
       { bucket: "flagbkt", region: "us-east-1" },
     );
@@ -30,15 +30,15 @@ describe("openPublishedUrl", () => {
     );
   });
 
-  it("falls back to ambient config when no overrides are given", () => {
-    const url = openPublishedUrl(
+  it("falls back to ambient config when no overrides are given", async () => {
+    const url = await openPublishedUrl(
       "http://envbkt.s3-website-us-east-1.amazonaws.com/abc/",
     );
     expect(url).toBe("http://envbkt.s3-website-us-east-1.amazonaws.com/abc/");
   });
 
-  it("derives a nested path from the published URL", () => {
-    const url = openPublishedUrl(
+  it("derives a nested path from the published URL", async () => {
+    const url = await openPublishedUrl(
       "http://envbkt.s3-website-us-east-1.amazonaws.com/team/q1/report/",
     );
     expect(url).toBe(

@@ -3,15 +3,21 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { websiteEndpoint } from "./url.js";
 
-export type Mode = "s3-website" | "cloudfront";
+export type Mode = "s3-website" | "cloudfront" | "self-hosted";
 
 export interface Config {
   mode: Mode;
-  bucket: string;
-  region: string;
+  // cloud modes (s3-website / cloudfront)
+  bucket?: string;
+  region?: string;
   websiteEndpoint?: string; // s3-website
   distributionId?: string; // cloudfront
   domain?: string; // cloudfront
+  // self-hosted
+  serveRoot?: string;
+  host?: string; // DDNS/domain/static IP; if unset, public IP is auto-detected
+  port?: number;
+  scheme?: "http" | "https";
 }
 
 /** Per-field overrides accepted from CLI flags. */
@@ -20,6 +26,10 @@ export interface Overrides {
   region?: string;
   domain?: string;
   distribution?: string;
+  serveRoot?: string;
+  host?: string;
+  port?: number;
+  scheme?: "http" | "https";
 }
 
 export function configPath(): string {
@@ -72,6 +82,29 @@ export function resolveConfig(flags: Overrides): Config {
     flags.distribution ??
     process.env.HOSTDOC_DISTRIBUTION ??
     file?.distributionId;
+
+  const serveRoot =
+    flags.serveRoot ?? process.env.HOSTDOC_SERVE_ROOT ?? file?.serveRoot;
+  const host = flags.host ?? process.env.HOSTDOC_HOST ?? file?.host;
+  const port =
+    flags.port ??
+    (process.env.HOSTDOC_PORT ? Number(process.env.HOSTDOC_PORT) : undefined) ??
+    file?.port;
+  const scheme =
+    flags.scheme ??
+    (process.env.HOSTDOC_SCHEME as "http" | "https" | undefined) ??
+    file?.scheme;
+
+  // serveRoot is the self-hosted discriminator. Mixing it with AWS fields is a
+  // mistake we surface rather than silently pick a mode.
+  if (serveRoot) {
+    if (bucket || domain || distributionId) {
+      throw new Error(
+        "Ambiguous config: serveRoot (self-hosted) is set alongside bucket/domain/distribution (AWS). Pick one hosting mode.",
+      );
+    }
+    return { mode: "self-hosted", serveRoot, host, port, scheme };
+  }
 
   // Exactly one of domain/distributionId set = partial cloudfront intent.
   // Without this guard it would fall through to the s3-website branch below,

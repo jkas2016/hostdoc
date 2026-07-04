@@ -1,13 +1,13 @@
 import { readFile } from "node:fs/promises";
-import { makeS3, putObject, listKeys, existsPrefix, deleteKeys } from "../lib/aws.js";
 import { resolveConfig } from "../lib/config.js";
+import { ensureHost } from "../lib/host.js";
+import { makeBackend, type StorageBackend } from "../lib/backend.js";
 import { generateCode, isValidPath } from "../lib/code.js";
 import { collectUploads, type Upload } from "../lib/walk.js";
 import { buildMeta, metaKey, nestedMetaPrefix, extractTitle } from "../lib/meta.js";
 import { buildPublicUrl } from "../lib/url.js";
 import { makeCloudFront, invalidate } from "../lib/cloudfront.js";
 import { mapLimit } from "../lib/concurrency.js";
-import type { S3Client } from "@aws-sdk/client-s3";
 
 const UPLOAD_CONCURRENCY = 8;
 
@@ -22,12 +22,16 @@ export interface PublishArgs {
   bucket?: string;
   domain?: string;
   distribution?: string;
+  serveRoot?: string;
+  host?: string;
+  port?: number;
+  scheme?: "http" | "https";
 }
 
-async function uniqueCode(s3: S3Client, bucket: string): Promise<string> {
+async function uniqueCode(backend: StorageBackend): Promise<string> {
   for (let i = 0; i < 5; i++) {
     const code = generateCode();
-    if (!(await existsPrefix(s3, bucket, `${code}/`))) return code;
+    if (!(await backend.exists(`${code}/`))) return code;
   }
   throw new Error("Could not generate a unique code after 5 attempts.");
 }
@@ -39,13 +43,17 @@ async function deriveTitle(uploads: Upload[]): Promise<string | null> {
 }
 
 export async function runPublish(args: PublishArgs): Promise<string> {
-  const cfg = resolveConfig({
+  const cfg = await ensureHost(resolveConfig({
     bucket: args.bucket,
     region: args.region,
     domain: args.domain,
     distribution: args.distribution,
-  });
-  const s3 = makeS3({ region: cfg.region, profile: args.profile });
+    serveRoot: args.serveRoot,
+    host: args.host,
+    port: args.port,
+    scheme: args.scheme,
+  }));
+  const backend = makeBackend(cfg, { profile: args.profile });
   const uploads = await collectUploads(args.path);
 
   let code: string;
@@ -56,14 +64,14 @@ export async function runPublish(args: PublishArgs): Promise<string> {
       );
     }
     if (!args.dryRun) {
-      const exists = await existsPrefix(s3, cfg.bucket, `${args.slug}/`);
+      const exists = await backend.exists(`${args.slug}/`);
       if (exists && !args.force) {
         throw new Error(`Slug "${args.slug}" already exists. Use --force to overwrite.`);
       }
     }
     code = args.slug;
   } else {
-    code = args.dryRun ? generateCode() : await uniqueCode(s3, cfg.bucket);
+    code = args.dryRun ? generateCode() : await uniqueCode(backend);
   }
 
   if (args.dryRun) {
@@ -72,22 +80,16 @@ export async function runPublish(args: PublishArgs): Promise<string> {
 
   let overwritten = false;
   if (args.force) {
-    const existing = await listKeys(s3, cfg.bucket, `${code}/`);
+    const existing = await backend.list(`${code}/`);
     if (existing.length) {
-      const nestedMeta = await listKeys(s3, cfg.bucket, nestedMetaPrefix(code));
-      await deleteKeys(s3, cfg.bucket, [...existing, ...nestedMeta]);
+      const nestedMeta = await backend.list(nestedMetaPrefix(code));
+      await backend.delete([...existing, ...nestedMeta]);
       overwritten = true;
     }
   }
 
   await mapLimit(uploads, UPLOAD_CONCURRENCY, async (u) => {
-    await putObject(
-      s3,
-      cfg.bucket,
-      `${code}/${u.key}`,
-      await readFile(u.absPath),
-      u.contentType,
-    );
+    await backend.put(`${code}/${u.key}`, await readFile(u.absPath), u.contentType);
   });
 
   const title = args.title ?? (await deriveTitle(uploads));
@@ -98,9 +100,7 @@ export async function runPublish(args: PublishArgs): Promise<string> {
     uploads,
     sourcePath: args.path,
   });
-  await putObject(
-    s3,
-    cfg.bucket,
+  await backend.put(
     metaKey(code),
     Buffer.from(JSON.stringify(meta, null, 2)),
     "application/json",
