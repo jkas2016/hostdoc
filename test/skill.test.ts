@@ -76,7 +76,7 @@ describe("preflight.mjs", () => {
 describe("skill structure", () => {
   const skillDir = join(repo, "skills", "hostdoc");
   it("has SKILL.md with name+description frontmatter", () => {
-    const fm = readFileSync(join(skillDir, "SKILL.md"), "utf8").match(/^---\n([\s\S]*?)\n---/);
+    const fm = readFileSync(join(skillDir, "SKILL.md"), "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/);
     expect(fm).toBeTruthy();
     expect(fm![1]).toMatch(/^name:\s*hostdoc\s*$/m);
     expect(fm![1]).toMatch(/^description:\s*\S+/m);
