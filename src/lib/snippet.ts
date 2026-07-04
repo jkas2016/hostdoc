@@ -2,17 +2,23 @@ export interface SnippetOpts {
   serveRoot: string;
   host?: string;
   port?: number;
+  scheme?: "http" | "https";
 }
 
 /** Caddyfile snippet: root, /_* block, index rewrite, static file server. */
 export function caddySnippet(opts: SnippetOpts): string {
-  const site = opts.host
+  const hostPort = opts.host
     ? opts.port
       ? `${opts.host}:${opts.port}`
       : opts.host
     : opts.port
       ? `:${opts.port}`
       : ":80";
+  // Prefix an explicit scheme so Caddy serves the exact protocol hostdoc's
+  // returned link uses. A bare hostname/IP triggers Caddy's Automatic HTTPS
+  // (per its docs), which would mismatch the default http:// link; an explicit
+  // http:// disables auto-HTTPS, and https:// opts into it deliberately.
+  const site = `${opts.scheme ?? "http"}://${hostPort}`;
   return [
     `${site} {`,
     `\troot * ${opts.serveRoot}`,

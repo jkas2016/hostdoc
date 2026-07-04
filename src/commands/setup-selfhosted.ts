@@ -59,7 +59,12 @@ export function runSetupSelfHosted(args: SelfHostedSetupArgs): {
   saveConfig(cfg);
 
   const server = chooseServer(args);
-  const snippetOpts = { serveRoot: args.serveRoot, host: args.host, port: args.port };
+  const snippetOpts = {
+    serveRoot: args.serveRoot,
+    host: args.host,
+    port: args.port,
+    scheme: args.scheme,
+  };
   const snippet = server === "nginx" ? nginxSnippet(snippetOpts) : caddySnippet(snippetOpts);
 
   return { cfg, server, snippet, warning: SECURITY_WARNING };
@@ -124,7 +129,12 @@ export async function runInstallSelfHosted(
   mkdirSync(dirname(cfPath), { recursive: true });
   writeFileSync(
     cfPath,
-    caddySnippet({ serveRoot: args.serveRoot, host: args.host, port: args.port }) + "\n",
+    caddySnippet({
+      serveRoot: args.serveRoot,
+      host: args.host,
+      port: args.port,
+      scheme: args.scheme,
+    }) + "\n",
   );
 
   const { path: caddyBin, reused } = await downloadCaddy(deps.installer, plat);

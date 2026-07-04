@@ -10,6 +10,20 @@ describe("caddySnippet", () => {
   });
   it("rewrites to index.html", () => expect(s).toContain("try_files {path} {path}/index.html"));
   it("serves via file_server (listing off by default)", () => expect(s).toContain("file_server"));
+
+  // The site address carries an explicit scheme so Caddy serves the exact
+  // protocol hostdoc's returned link uses. A bare hostname/IP would trigger
+  // Caddy's Automatic HTTPS and mismatch the default http:// link.
+  it("defaults to an explicit http:// site (disables Caddy auto-HTTPS)", () =>
+    expect(s).toContain("http://docs.example.com {"));
+  it("emits an https:// site when scheme is https", () =>
+    expect(
+      caddySnippet({ serveRoot: "/srv/www", host: "docs.example.com", scheme: "https" }),
+    ).toContain("https://docs.example.com {"));
+  it("includes a non-standard port in the site address", () =>
+    expect(
+      caddySnippet({ serveRoot: "/srv/www", host: "docs.example.com", port: 8080 }),
+    ).toContain("http://docs.example.com:8080 {"));
 });
 
 describe("nginxSnippet", () => {
