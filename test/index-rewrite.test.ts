@@ -13,7 +13,9 @@ function loadHandler(): (event: unknown) => any {
 }
 
 const handler = loadHandler();
-const reqEvent = (uri: string) => ({ request: { uri, headers: {} } });
+const reqEvent = (uri: string, querystring: Record<string, unknown> = {}) => ({
+  request: { uri, querystring, headers: {} },
+});
 
 describe("index-rewrite handler", () => {
   it("appends index.html for a trailing-slash URI", () => {
@@ -21,9 +23,11 @@ describe("index-rewrite handler", () => {
     expect(out.uri).toBe("/x7Kq2a/index.html");
   });
 
-  it("appends /index.html for an extensionless URI", () => {
+  it("301-redirects an extensionless URI to add a trailing slash", () => {
     const out = handler(reqEvent("/x7Kq2a"));
-    expect(out.uri).toBe("/x7Kq2a/index.html");
+    expect(out.statusCode).toBe(301);
+    expect(out.statusDescription).toBe("Moved Permanently");
+    expect(out.headers.location.value).toBe("/x7Kq2a/");
   });
 
   it("leaves a file URI with an extension untouched", () => {
@@ -41,9 +45,34 @@ describe("index-rewrite handler", () => {
     expect(out.uri).toBe("/team/q1/report/index.html");
   });
 
-  it("appends /index.html for a nested extensionless URI", () => {
+  it("301-redirects a nested extensionless URI to add a trailing slash", () => {
     const out = handler(reqEvent("/team/q1/report"));
-    expect(out.uri).toBe("/team/q1/report/index.html");
+    expect(out.statusCode).toBe(301);
+    expect(out.headers.location.value).toBe("/team/q1/report/");
+  });
+
+  it("preserves the query string in the redirect location", () => {
+    const out = handler(
+      reqEvent("/x7Kq2a", { a: { value: "1" }, b: { value: "2" } }),
+    );
+    expect(out.headers.location.value).toBe("/x7Kq2a/?a=1&b=2");
+  });
+
+  it("omits the '?' when there is no query string", () => {
+    const out = handler(reqEvent("/x7Kq2a"));
+    expect(out.headers.location.value).toBe("/x7Kq2a/");
+  });
+
+  it("keeps a valueless flag parameter without '='", () => {
+    const out = handler(reqEvent("/x7Kq2a", { flag: { value: "" } }));
+    expect(out.headers.location.value).toBe("/x7Kq2a/?flag");
+  });
+
+  it("expands a repeated (multiValue) parameter", () => {
+    const out = handler(
+      reqEvent("/x7Kq2a", { k: { multiValue: [{ value: "1" }, { value: "2" }] } }),
+    );
+    expect(out.headers.location.value).toBe("/x7Kq2a/?k=1&k=2");
   });
 
   it("returns 403 for a nested underscore-prefixed meta path", () => {
