@@ -7,7 +7,7 @@ import {
   downloadCaddy,
   writeServiceFile,
   installService,
-  sudoInstallCommands,
+  privilegedInstallCommands,
   caddyfilePath,
   isRoot as realIsRoot,
   type Deps,
@@ -75,12 +75,12 @@ export type InstallOutcome =
       warning: string;
     }
   | {
-      kind: "needs-root";
+      kind: "needs-privilege";
       cfg: Config;
       caddyBin: string;
       reused: boolean;
       caddyfilePath: string;
-      sudoCommands: string[];
+      privilegedCommands: string[];
       warning: string;
     };
 
@@ -131,12 +131,12 @@ export async function runInstallSelfHosted(
 
   if (!isRoot()) {
     return {
-      kind: "needs-root",
+      kind: "needs-privilege",
       cfg,
       caddyBin,
       reused,
       caddyfilePath: cfPath,
-      sudoCommands: sudoInstallCommands(plat),
+      privilegedCommands: privilegedInstallCommands(plat),
       warning: SECURITY_WARNING,
     };
   }

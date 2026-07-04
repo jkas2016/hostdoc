@@ -68,15 +68,15 @@ describe("runInstallSelfHosted", () => {
     if (out.kind === "snippet") expect(out.snippet).toContain("server {");
   });
 
-  it("non-root Caddy install stages files and returns sudo commands", async () => {
+  it("non-root Caddy install stages files and returns privileged commands", async () => {
     const out = await runInstallSelfHosted(
       { serveRoot: serveRoot(), host: "docs.example.com", nginxDetected: false },
       reuse,
     );
-    expect(out.kind).toBe("needs-root");
-    if (out.kind === "needs-root") {
+    expect(out.kind).toBe("needs-privilege");
+    if (out.kind === "needs-privilege") {
       expect(out.caddyBin).toBe("/usr/bin/caddy");
-      expect(out.sudoCommands.join("\n")).toMatch(/cp .*(hostdoc-caddy\.service|com\.hostdoc\.caddy\.plist)/);
+      expect(out.privilegedCommands.join("\n")).toMatch(/cp .*(hostdoc-caddy\.service|com\.hostdoc\.caddy\.plist)/);
     }
     // Caddyfile + staged service file were written (user-writable), config saved.
     expect(existsSync(caddyfilePath())).toBe(true);

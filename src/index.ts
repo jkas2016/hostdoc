@@ -102,9 +102,9 @@ program
           `Caddy: ${outcome.caddyBin}${outcome.reused ? " (reused)" : " (downloaded)"}`,
         );
         console.log(`Caddyfile: ${outcome.caddyfilePath}`);
-        if (outcome.kind === "needs-root") {
+        if (outcome.kind === "needs-privilege") {
           console.log("\nRun these as root to register the boot service:\n");
-          for (const cmd of outcome.sudoCommands) console.log(`  ${cmd}`);
+          for (const cmd of outcome.privilegedCommands) console.log(`  ${cmd}`);
         } else {
           console.log("\nCaddy service installed and started (survives reboot).");
         }
@@ -208,9 +208,9 @@ program
       }
       if (selfHosted) {
         const outcome = runDeprovisionSelfHosted();
-        if (outcome.kind === "needs-root") {
+        if (outcome.kind === "needs-privilege") {
           console.log("Run these as root to remove the Caddy service:\n");
-          for (const cmd of outcome.sudoCommands) console.log(`  ${cmd}`);
+          for (const cmd of outcome.privilegedCommands) console.log(`  ${cmd}`);
         } else {
           console.log(
             "Self-hosted Caddy service removed. Published files and the Caddy binary were kept.",

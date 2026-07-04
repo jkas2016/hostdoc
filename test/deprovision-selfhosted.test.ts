@@ -17,10 +17,10 @@ describe("runDeprovisionSelfHosted", () => {
     const out = runDeprovisionSelfHosted({ isRoot: () => false });
     expect(existsSync(caddyfilePath())).toBe(false); // user file removed
     expect(existsSync(stagedServicePath())).toBe(false);
-    expect(out.kind).toBe("needs-root");
-    if (out.kind === "needs-root") {
-      expect(out.sudoCommands.some((c) => c.includes("rm "))).toBe(true);
-      expect(out.sudoCommands.some((c) => c.includes(systemServicePath()))).toBe(true);
+    expect(out.kind).toBe("needs-privilege");
+    if (out.kind === "needs-privilege") {
+      expect(out.privilegedCommands.some((c) => c.includes("rm "))).toBe(true);
+      expect(out.privilegedCommands.some((c) => c.includes(systemServicePath()))).toBe(true);
     }
   });
 

@@ -137,8 +137,8 @@ export function removeService(d: Deps = {}, plat: Platform = detectPlatform()): 
   }
 }
 
-/** Exact sudo commands to finish install when hostdoc is not run as root. */
-export function sudoInstallCommands(plat: Platform = detectPlatform()): string[] {
+/** Exact privileged commands to finish install when hostdoc is not run as root. */
+export function privilegedInstallCommands(plat: Platform = detectPlatform()): string[] {
   const staged = stagedServicePath(plat);
   const sys = systemServicePath(plat);
   if (plat.os === "darwin") {
@@ -151,8 +151,8 @@ export function sudoInstallCommands(plat: Platform = detectPlatform()): string[]
   ];
 }
 
-/** Exact sudo commands to remove the system service when not run as root. */
-export function sudoRemoveCommands(plat: Platform = detectPlatform()): string[] {
+/** Exact privileged commands to remove the system service when not run as root. */
+export function privilegedRemoveCommands(plat: Platform = detectPlatform()): string[] {
   const sys = systemServicePath(plat);
   if (plat.os === "darwin") {
     return [`sudo launchctl bootout system/${LAUNCHD_LABEL}`, `sudo rm -f ${sys}`];

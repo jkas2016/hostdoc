@@ -5,8 +5,8 @@ import {
   writeServiceFile,
   installService,
   removeService,
-  sudoInstallCommands,
-  sudoRemoveCommands,
+  privilegedInstallCommands,
+  privilegedRemoveCommands,
   systemServicePath,
 } from "../src/lib/installer.js";
 
@@ -101,12 +101,12 @@ describe("removeService (linux)", () => {
 
 describe("sudo command builders", () => {
   it("install commands reference cp + enable (linux)", () => {
-    const cmds = sudoInstallCommands(linux);
+    const cmds = privilegedInstallCommands(linux);
     expect(cmds.some((c) => c.includes("cp "))).toBe(true);
     expect(cmds.some((c) => c.includes("systemctl enable --now hostdoc-caddy"))).toBe(true);
   });
   it("remove commands reference disable + rm (linux)", () => {
-    const cmds = sudoRemoveCommands(linux);
+    const cmds = privilegedRemoveCommands(linux);
     expect(cmds.some((c) => c.includes("systemctl disable --now hostdoc-caddy"))).toBe(true);
     expect(cmds.some((c) => c.includes("rm "))).toBe(true);
   });

@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import {
   removeService,
-  sudoRemoveCommands,
+  privilegedRemoveCommands,
   caddyfilePath,
   stagedServicePath,
   isRoot as realIsRoot,
@@ -10,7 +10,7 @@ import {
 
 export type SelfHostedDeprovisionOutcome =
   | { kind: "removed" }
-  | { kind: "needs-root"; sudoCommands: string[] };
+  | { kind: "needs-privilege"; privilegedCommands: string[] };
 
 /**
  * Tear down a self-hosted install: stop + unregister the service and remove its
@@ -26,7 +26,7 @@ export function runDeprovisionSelfHosted(
   rmSync(caddyfilePath(), { force: true });
   rmSync(stagedServicePath(), { force: true });
   if (!isRoot()) {
-    return { kind: "needs-root", sudoCommands: sudoRemoveCommands() };
+    return { kind: "needs-privilege", privilegedCommands: privilegedRemoveCommands() };
   }
   removeService(deps.installer);
   return { kind: "removed" };
