@@ -1,5 +1,6 @@
 export const LAUNCHD_LABEL = "com.hostdoc.caddy";
 export const SYSTEMD_UNIT = "hostdoc-caddy";
+export const WINSW_ID = "hostdoc-caddy";
 
 export interface ServiceOpts {
   caddyBin: string;
@@ -62,6 +63,30 @@ export function launchdPlist(opts: ServiceOpts): string {
       "  <string>/var/log/hostdoc-caddy.log</string>",
       "</dict>",
       "</plist>",
+    ].join("\n") + "\n"
+  );
+}
+
+/**
+ * WinSW service definition (caddy-service.xml). Structure per Caddy's official
+ * Windows service docs (caddyserver.com/docs/running). Absolute <executable> so
+ * a PATH-reused caddy also works; --config points at the hostdoc Caddyfile
+ * (parity with the launchd/systemd generators).
+ */
+export function winswXml(opts: ServiceOpts): string {
+  return (
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      "<service>",
+      `  <id>${WINSW_ID}</id>`,
+      "  <name>hostdoc Caddy web server</name>",
+      "  <description>hostdoc Caddy web server (https://caddyserver.com/)</description>",
+      `  <executable>${opts.caddyBin}</executable>`,
+      `  <arguments>run --config ${opts.caddyfilePath}</arguments>`,
+      '  <log mode="roll-by-time">',
+      "    <pattern>yyyy-MM-dd</pattern>",
+      "  </log>",
+      "</service>",
     ].join("\n") + "\n"
   );
 }

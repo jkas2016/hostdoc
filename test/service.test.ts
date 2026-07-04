@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { launchdPlist, systemdUnit, LAUNCHD_LABEL } from "../src/lib/service.js";
+import { launchdPlist, systemdUnit, winswXml, LAUNCHD_LABEL, WINSW_ID } from "../src/lib/service.js";
 
 const opts = { caddyBin: "/usr/local/bin/caddy", caddyfilePath: "/home/u/.config/hostdoc/Caddyfile" };
 
@@ -28,5 +28,23 @@ describe("launchdPlist", () => {
   it("runs at load and stays alive (reboot/crash survival)", () => {
     expect(p).toContain("<key>RunAtLoad</key>");
     expect(p).toContain("<key>KeepAlive</key>");
+  });
+});
+
+describe("winswXml", () => {
+  const win = {
+    caddyBin: "C:\\ProgramData\\hostdoc\\service\\caddy.exe",
+    caddyfilePath: "C:\\Users\\u\\AppData\\hostdoc\\Caddyfile",
+  };
+  const x = winswXml(win);
+  it("uses the hostdoc-caddy service id", () =>
+    expect(x).toContain(`<id>${WINSW_ID}</id>`));
+  it("points the absolute caddy.exe as the executable", () =>
+    expect(x).toContain("<executable>C:\\ProgramData\\hostdoc\\service\\caddy.exe</executable>"));
+  it("runs caddy with the hostdoc Caddyfile", () =>
+    expect(x).toContain("<arguments>run --config C:\\Users\\u\\AppData\\hostdoc\\Caddyfile</arguments>"));
+  it("configures a roll-by-time log", () => {
+    expect(x).toContain('<log mode="roll-by-time">');
+    expect(x).toContain("<pattern>yyyy-MM-dd</pattern>");
   });
 });
