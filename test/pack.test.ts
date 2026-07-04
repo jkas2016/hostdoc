@@ -1,11 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { TEMPLATE_FILES } from "../src/lib/templates.js";
 
 // Assumes `npm run build` has run (CI order is build→typecheck→test), so
 // dist/templates/infra exists. --ignore-scripts packs the current dist as-is.
+// execSync (shell) so `npm` resolves to npm.cmd on Windows — execFileSync can't:
+// bare "npm" is ENOENT and spawning npm.cmd directly is EINVAL since Node's
+// CVE-2024-27980 fix. The command is a fixed literal (no injection surface).
 function packedFiles(): string[] {
-  const out = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+  const out = execSync("npm pack --dry-run --json --ignore-scripts", {
     encoding: "utf8",
   });
   const parsed = JSON.parse(out) as Array<{ files: Array<{ path: string }> }>;
