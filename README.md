@@ -4,7 +4,11 @@ Publish a local HTML file or folder to **your own AWS** and get a short shareabl
 
 📖 **[Full guide & documentation](https://jkas2016.github.io/hostdoc/)**
 
-> Phase 1 ships the **no-domain (S3 website)** mode: an HTTP link served straight from an S3 static-website bucket. Custom-domain HTTPS via CloudFront is Phase 2.
+hostdoc has **three hosting modes** that share one publish path — you pick a mode by how you configure it, and the mode is *derived*, never stored:
+
+- **No-domain (S3 website)** — an HTTP link served straight from a public S3 static-website bucket. Set up with `hostdoc setup`.
+- **Domain (CloudFront)** — HTTPS on your own domain from a private S3 bucket fronted by CloudFront (OAC), provisioned with Terraform.
+- **Self-hosted** — publish to a local directory served by your own Caddy/nginx on your NAS or PC. No AWS involved.
 
 ## Install
 
@@ -90,6 +94,45 @@ publishing. Prefer a dedicated IAM user (`create_publisher_user = true`) over
 root credentials for day-to-day `hostdoc` use. Enabling it stores the
 access-key secret in plaintext in `terraform.tfstate`; keep state private and
 rotate/destroy the key when done.
+
+## Self-hosted mode (your own NAS/PC)
+
+Self-hosted mode publishes to a local directory served by **your own web
+server** — no AWS at all. hostdoc copies files into `<serve-root>/<code>/` and
+returns a link on your own host.
+
+```bash
+# Configure the serve directory and print a Caddy (default) or nginx snippet
+hostdoc setup --serve-root /srv/hostdoc --host docs.example.com
+# → paste the printed snippet into your web-server config, then reload it
+hostdoc publish ./report.html --slug aws-design   # → http://docs.example.com/aws-design/
+```
+
+`--host` is your public host (a DDNS name, domain, or static IP). Add `--port`
+for a non-standard port and `--scheme https` if your server terminates TLS.
+`--nginx` emits an nginx `server` block instead of a Caddyfile (nginx is also
+auto-selected when it is on `PATH`); `--caddy` forces a Caddyfile.
+
+**Auto-install (Caddy only).** Add `--install` and hostdoc downloads Caddy and
+registers a boot service (Linux/macOS/Windows) so it survives reboot:
+
+```bash
+hostdoc setup --serve-root /srv/hostdoc --host docs.example.com --install
+```
+
+Non-privileged prep (config, Caddyfile, binary) runs as your user; the
+privileged service step runs automatically when you are root/admin, otherwise
+hostdoc prints the exact `sudo` (or elevated PowerShell) commands to finish. An
+`--nginx` choice falls back to the manual snippet — nginx is not a single static
+binary.
+
+Tear it down with `hostdoc deprovision` (stops and unregisters the service;
+published files and the Caddy binary are left in place). Only the serve
+directory is served — directory listing is off and `/_*` (hostdoc's `_meta`
+sidecars) is blocked.
+
+> **Network exposure — port-forwarding, firewall, router — is your
+> responsibility.** Expose only what you intend.
 
 ## Use with an agent (skill)
 
