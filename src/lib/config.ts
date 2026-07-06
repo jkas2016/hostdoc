@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { websiteEndpoint } from "./url.js";
 
 export type Mode = "s3-website" | "cloudfront" | "self-hosted";
+const MODES: Mode[] = ["s3-website", "cloudfront", "self-hosted"];
 
 export interface Config {
   mode: Mode;
@@ -30,6 +31,7 @@ export interface Overrides {
   host?: string;
   port?: number;
   scheme?: "http" | "https";
+  mode?: Mode;
 }
 
 export function configPath(): string {
@@ -73,7 +75,12 @@ export function loadConfig(): Config | null {
 }
 
 /** Merge file < env < flags, then derive mode and required fields. */
-export function resolveConfig(flags: Overrides): Config {
+export function resolveConfig(
+  flags: Overrides,
+  opts: { warn?: (msg: string) => void } = {},
+): Config {
+  const warn =
+    opts.warn ?? ((m: string) => process.stderr.write(`hostdoc: ${m}\n`));
   const file = loadConfig();
   const bucket = flags.bucket ?? process.env.HOSTDOC_BUCKET ?? file?.bucket;
   const region = flags.region ?? process.env.HOSTDOC_REGION ?? file?.region;
@@ -94,6 +101,64 @@ export function resolveConfig(flags: Overrides): Config {
     flags.scheme ??
     (process.env.HOSTDOC_SCHEME as "http" | "https" | undefined) ??
     file?.scheme;
+
+  // --- Explicit mode pin (B): --mode > HOSTDOC_MODE. Never read from file. ---
+  const forced = flags.mode ?? process.env.HOSTDOC_MODE;
+  if (forced !== undefined && !MODES.includes(forced as Mode)) {
+    throw new Error(
+      `Invalid --mode / HOSTDOC_MODE: '${forced}'. Expected one of: ${MODES.join(", ")}.`,
+    );
+  }
+
+  if (forced === "self-hosted") {
+    if (!serveRoot) {
+      throw new Error(
+        "Forced mode 'self-hosted' requires serveRoot (--serve-root / HOSTDOC_SERVE_ROOT).",
+      );
+    }
+    if (bucket || region || domain || distributionId) {
+      warn(
+        "--mode self-hosted: ignoring bucket/region/domain/distribution from config/env.",
+      );
+    }
+    return { mode: "self-hosted", serveRoot, host, port, scheme };
+  }
+
+  if (forced === "s3-website") {
+    if (!bucket || !region) {
+      throw new Error(
+        "Forced mode 's3-website' requires bucket and region (--bucket/--region or HOSTDOC_BUCKET/HOSTDOC_REGION).",
+      );
+    }
+    if (domain || distributionId || serveRoot) {
+      warn(
+        "--mode s3-website: ignoring domain/distribution/serveRoot from config/env.",
+      );
+    }
+    return {
+      mode: "s3-website",
+      bucket,
+      region,
+      websiteEndpoint: websiteEndpoint(bucket, region),
+    };
+  }
+
+  if (forced === "cloudfront") {
+    if (!domain || !distributionId) {
+      throw new Error(
+        "Forced mode 'cloudfront' requires domain and distributionId (--domain/--distribution or HOSTDOC_DOMAIN/HOSTDOC_DISTRIBUTION).",
+      );
+    }
+    if (!bucket || !region) {
+      throw new Error(
+        "Forced mode 'cloudfront' also requires bucket and region. Run `hostdoc init --from-terraform <dir>`.",
+      );
+    }
+    if (serveRoot) {
+      warn("--mode cloudfront: ignoring serveRoot from config/env.");
+    }
+    return { mode: "cloudfront", bucket, region, domain, distributionId };
+  }
 
   // serveRoot is the self-hosted discriminator. Mixing it with AWS fields is a
   // mistake we surface rather than silently pick a mode.

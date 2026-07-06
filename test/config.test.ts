@@ -30,6 +30,7 @@ const ENV_KEYS = [
   "HOSTDOC_HOST",
   "HOSTDOC_PORT",
   "HOSTDOC_SCHEME",
+  "HOSTDOC_MODE",
 ];
 const saved: Record<string, string | undefined> = {};
 
@@ -172,5 +173,76 @@ describe("resolveConfig", () => {
     expect(() =>
       resolveConfig({ serveRoot: "/srv/www", bucket: "b", region: "us-east-1" }),
     ).toThrow(/Ambiguous|self-hosted/i);
+  });
+});
+
+describe("resolveConfig forced mode (--mode / HOSTDOC_MODE)", () => {
+  it("forces s3-website over a cloudfront config file, warning about ignored fields", () => {
+    saveConfig({
+      mode: "cloudfront",
+      bucket: "b",
+      region: "us-east-1",
+      domain: "shared.example.com",
+      distributionId: "E1",
+    });
+    const warnings: string[] = [];
+    const cfg = resolveConfig(
+      { mode: "s3-website" },
+      { warn: (m) => warnings.push(m) },
+    );
+    expect(cfg.mode).toBe("s3-website");
+    expect(cfg.websiteEndpoint).toBe(
+      "http://b.s3-website-us-east-1.amazonaws.com",
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/ignoring domain\/distribution/i);
+  });
+
+  it("reads forced mode from HOSTDOC_MODE env", () => {
+    saveConfig({
+      mode: "cloudfront",
+      bucket: "b",
+      region: "us-east-1",
+      domain: "d.example.com",
+      distributionId: "E1",
+    });
+    process.env.HOSTDOC_MODE = "s3-website";
+    expect(resolveConfig({}).mode).toBe("s3-website");
+  });
+
+  it("--mode flag beats HOSTDOC_MODE env", () => {
+    process.env.HOSTDOC_MODE = "self-hosted";
+    const cfg = resolveConfig({ mode: "s3-website", bucket: "b", region: "us-east-1" });
+    expect(cfg.mode).toBe("s3-website");
+  });
+
+  it("forced cloudfront without domain/distribution errors", () => {
+    process.env.HOSTDOC_BUCKET = "b";
+    process.env.HOSTDOC_REGION = "us-east-1";
+    expect(() => resolveConfig({ mode: "cloudfront" })).toThrow(
+      /requires domain and distributionId/i,
+    );
+  });
+
+  it("forced s3-website without bucket/region errors", () => {
+    expect(() => resolveConfig({ mode: "s3-website", serveRoot: "/srv" })).toThrow(
+      /requires bucket and region/i,
+    );
+  });
+
+  it("forces self-hosted and warns about ignored AWS fields", () => {
+    const warnings: string[] = [];
+    const cfg = resolveConfig(
+      { mode: "self-hosted", serveRoot: "/srv/www", bucket: "b", region: "us-east-1" },
+      { warn: (m) => warnings.push(m) },
+    );
+    expect(cfg.mode).toBe("self-hosted");
+    expect(cfg.serveRoot).toBe("/srv/www");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/ignoring bucket\/region/i);
+  });
+
+  it("rejects an invalid forced mode value", () => {
+    expect(() => resolveConfig({ mode: "foo" as never })).toThrow(/Invalid.*mode/i);
   });
 });
