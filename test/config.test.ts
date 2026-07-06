@@ -207,7 +207,9 @@ describe("resolveConfig forced mode (--mode / HOSTDOC_MODE)", () => {
       distributionId: "E1",
     });
     process.env.HOSTDOC_MODE = "s3-website";
-    expect(resolveConfig({}).mode).toBe("s3-website");
+    // warn is stubbed: this case asserts mode resolution, not the ignored-field
+    // warning (covered separately) — keep test output pristine.
+    expect(resolveConfig({}, { warn: () => {} }).mode).toBe("s3-website");
   });
 
   it("--mode flag beats HOSTDOC_MODE env", () => {
