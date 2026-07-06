@@ -246,3 +246,50 @@ describe("resolveConfig forced mode (--mode / HOSTDOC_MODE)", () => {
     expect(() => resolveConfig({ mode: "foo" as never })).toThrow(/Invalid.*mode/i);
   });
 });
+
+describe("resolveConfig shadow warning (higher-precedence bucket vs config domain)", () => {
+  it("warns when an env bucket is shadowed by a config-file domain (cloudfront)", () => {
+    saveConfig({
+      mode: "cloudfront",
+      bucket: "fileb",
+      region: "us-east-1",
+      domain: "shared.example.com",
+      distributionId: "E1",
+    });
+    process.env.HOSTDOC_BUCKET = "envb";
+    process.env.HOSTDOC_REGION = "us-east-1";
+    const warnings: string[] = [];
+    const cfg = resolveConfig({}, { warn: (m) => warnings.push(m) });
+    expect(cfg.mode).toBe("cloudfront");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/--mode s3-website/);
+  });
+
+  it("does not warn for a pure cloudfront config (all fields from file)", () => {
+    saveConfig({
+      mode: "cloudfront",
+      bucket: "b",
+      region: "us-east-1",
+      domain: "d.example.com",
+      distributionId: "E1",
+    });
+    const warnings: string[] = [];
+    resolveConfig({}, { warn: (m) => warnings.push(m) });
+    expect(warnings).toHaveLength(0);
+  });
+
+  it("does not warn for a pure s3-website config", () => {
+    process.env.HOSTDOC_BUCKET = "b";
+    process.env.HOSTDOC_REGION = "us-east-1";
+    const warnings: string[] = [];
+    resolveConfig({}, { warn: (m) => warnings.push(m) });
+    expect(warnings).toHaveLength(0);
+  });
+
+  it("does not warn for a self-hosted config", () => {
+    process.env.HOSTDOC_SERVE_ROOT = "/srv/www";
+    const warnings: string[] = [];
+    resolveConfig({}, { warn: (m) => warnings.push(m) });
+    expect(warnings).toHaveLength(0);
+  });
+});

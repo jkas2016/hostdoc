@@ -74,6 +74,20 @@ export function loadConfig(): Config | null {
   return parsed as Config;
 }
 
+// Precedence source of a merged field. level: flag=0, env=1, file=2, absent=3
+// (lower = higher precedence). Used to detect a higher-precedence field being
+// shadowed by a lower-precedence one during mode derivation.
+function pick<T>(
+  flag: T | undefined,
+  env: T | undefined,
+  file: T | undefined,
+): { value: T | undefined; level: number } {
+  if (flag !== undefined) return { value: flag, level: 0 };
+  if (env !== undefined) return { value: env, level: 1 };
+  if (file !== undefined) return { value: file, level: 2 };
+  return { value: undefined, level: 3 };
+}
+
 /** Merge file < env < flags, then derive mode and required fields. */
 export function resolveConfig(
   flags: Overrides,
@@ -82,13 +96,18 @@ export function resolveConfig(
   const warn =
     opts.warn ?? ((m: string) => process.stderr.write(`hostdoc: ${m}\n`));
   const file = loadConfig();
-  const bucket = flags.bucket ?? process.env.HOSTDOC_BUCKET ?? file?.bucket;
-  const region = flags.region ?? process.env.HOSTDOC_REGION ?? file?.region;
-  const domain = flags.domain ?? process.env.HOSTDOC_DOMAIN ?? file?.domain;
-  const distributionId =
-    flags.distribution ??
-    process.env.HOSTDOC_DISTRIBUTION ??
-    file?.distributionId;
+  const bucketS = pick(flags.bucket, process.env.HOSTDOC_BUCKET, file?.bucket);
+  const regionS = pick(flags.region, process.env.HOSTDOC_REGION, file?.region);
+  const domainS = pick(flags.domain, process.env.HOSTDOC_DOMAIN, file?.domain);
+  const distS = pick(
+    flags.distribution,
+    process.env.HOSTDOC_DISTRIBUTION,
+    file?.distributionId,
+  );
+  const bucket = bucketS.value;
+  const region = regionS.value;
+  const domain = domainS.value;
+  const distributionId = distS.value;
 
   const serveRoot =
     flags.serveRoot ?? process.env.HOSTDOC_SERVE_ROOT ?? file?.serveRoot;
@@ -186,6 +205,13 @@ export function resolveConfig(
     if (!bucket || !region) {
       throw new Error(
         "Incomplete cloudfront config: bucket and region are required. Run `hostdoc init --from-terraform <dir>`.",
+      );
+    }
+    // Shadow (D): bucket supplied at higher precedence than domain, yet domain
+    // still derives mode to cloudfront — the bucket is unused for mode selection.
+    if (bucketS.level < domainS.level) {
+      warn(
+        "'bucket' set at higher precedence than 'domain', but 'domain' resolves the mode to cloudfront (bucket ignored for mode). Use --mode s3-website to force s3-website.",
       );
     }
     return { mode: "cloudfront", bucket, region, domain, distributionId };
