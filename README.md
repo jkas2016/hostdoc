@@ -168,7 +168,7 @@ still wins the derivation, and the bucket is ignored for mode (hostdoc prints a
 warning when it detects this).
 
 To pin the mode regardless of which fields merged in, use `--mode` or
-`HOSTDOC_MODE` (`s3-website` | `cloudfront` | `self-hosted`):
+`HOSTDOC_MODE` (`s3-website` | `cloudfront` | `self-hosted`, case-insensitive):
 
 ```bash
 # force s3-website for a one-off, even though the config file is cloudfront

@@ -122,10 +122,13 @@ export function resolveConfig(
     file?.scheme;
 
   // --- Explicit mode pin (B): --mode > HOSTDOC_MODE. Never read from file. ---
-  const forced = flags.mode ?? process.env.HOSTDOC_MODE;
-  if (forced !== undefined && !MODES.includes(forced as Mode)) {
+  // Accept any case (e.g. S3-Website, CLOUDFRONT); normalize before matching,
+  // but echo the user's original spelling in the error.
+  const forcedRaw = flags.mode ?? process.env.HOSTDOC_MODE;
+  const forced = forcedRaw?.toLowerCase();
+  if (forcedRaw !== undefined && !MODES.includes(forced as Mode)) {
     throw new Error(
-      `Invalid --mode / HOSTDOC_MODE: '${forced}'. Expected one of: ${MODES.join(", ")}.`,
+      `Invalid --mode / HOSTDOC_MODE: '${forcedRaw}'. Expected one of: ${MODES.join(", ")}.`,
     );
   }
 

@@ -247,6 +247,28 @@ describe("resolveConfig forced mode (--mode / HOSTDOC_MODE)", () => {
   it("rejects an invalid forced mode value", () => {
     expect(() => resolveConfig({ mode: "foo" as never })).toThrow(/Invalid.*mode/i);
   });
+
+  it("normalizes the forced mode value case-insensitively (flag)", () => {
+    saveConfig({
+      mode: "cloudfront",
+      bucket: "b",
+      region: "us-east-1",
+      domain: "d.example.com",
+      distributionId: "E1",
+    });
+    const cfg = resolveConfig({ mode: "S3-Website" as never }, { warn: () => {} });
+    expect(cfg.mode).toBe("s3-website");
+  });
+
+  it("normalizes the forced mode value case-insensitively (env)", () => {
+    process.env.HOSTDOC_SERVE_ROOT = "/srv/www";
+    process.env.HOSTDOC_MODE = "SELF-HOSTED";
+    expect(resolveConfig({}).mode).toBe("self-hosted");
+  });
+
+  it("echoes the original (un-normalized) value in the invalid-mode error", () => {
+    expect(() => resolveConfig({ mode: "Foo" as never })).toThrow(/'Foo'/);
+  });
 });
 
 describe("resolveConfig shadow warning (higher-precedence bucket vs config domain)", () => {
