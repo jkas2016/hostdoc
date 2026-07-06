@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { resolveConfig } from "../lib/config.js";
+import { resolveConfig, type Mode } from "../lib/config.js";
 import { ensureHost } from "../lib/host.js";
 import { makeBackend, type StorageBackend } from "../lib/backend.js";
 import { generateCode, isValidPath } from "../lib/code.js";
@@ -26,6 +26,7 @@ export interface PublishArgs {
   host?: string;
   port?: number;
   scheme?: "http" | "https";
+  mode?: Mode;
 }
 
 async function uniqueCode(backend: StorageBackend): Promise<string> {
@@ -52,6 +53,7 @@ export async function runPublish(args: PublishArgs): Promise<string> {
     host: args.host,
     port: args.port,
     scheme: args.scheme,
+    mode: args.mode,
   }));
   const backend = makeBackend(cfg, { profile: args.profile });
   const uploads = await collectUploads(args.path);

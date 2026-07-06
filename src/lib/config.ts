@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { websiteEndpoint } from "./url.js";
 
 export type Mode = "s3-website" | "cloudfront" | "self-hosted";
+const MODES: Mode[] = ["s3-website", "cloudfront", "self-hosted"];
 
 export interface Config {
   mode: Mode;
@@ -30,6 +31,7 @@ export interface Overrides {
   host?: string;
   port?: number;
   scheme?: "http" | "https";
+  mode?: Mode;
 }
 
 export function configPath(): string {
@@ -72,16 +74,40 @@ export function loadConfig(): Config | null {
   return parsed as Config;
 }
 
+// Precedence source of a merged field. level: flag=0, env=1, file=2, absent=3
+// (lower = higher precedence). Used to detect a higher-precedence field being
+// shadowed by a lower-precedence one during mode derivation.
+function pick<T>(
+  flag: T | undefined,
+  env: T | undefined,
+  file: T | undefined,
+): { value: T | undefined; level: number } {
+  if (flag !== undefined) return { value: flag, level: 0 };
+  if (env !== undefined) return { value: env, level: 1 };
+  if (file !== undefined) return { value: file, level: 2 };
+  return { value: undefined, level: 3 };
+}
+
 /** Merge file < env < flags, then derive mode and required fields. */
-export function resolveConfig(flags: Overrides): Config {
+export function resolveConfig(
+  flags: Overrides,
+  opts: { warn?: (msg: string) => void } = {},
+): Config {
+  const warn =
+    opts.warn ?? ((m: string) => process.stderr.write(`hostdoc: ${m}\n`));
   const file = loadConfig();
-  const bucket = flags.bucket ?? process.env.HOSTDOC_BUCKET ?? file?.bucket;
-  const region = flags.region ?? process.env.HOSTDOC_REGION ?? file?.region;
-  const domain = flags.domain ?? process.env.HOSTDOC_DOMAIN ?? file?.domain;
-  const distributionId =
-    flags.distribution ??
-    process.env.HOSTDOC_DISTRIBUTION ??
-    file?.distributionId;
+  const bucketS = pick(flags.bucket, process.env.HOSTDOC_BUCKET, file?.bucket);
+  const regionS = pick(flags.region, process.env.HOSTDOC_REGION, file?.region);
+  const domainS = pick(flags.domain, process.env.HOSTDOC_DOMAIN, file?.domain);
+  const distS = pick(
+    flags.distribution,
+    process.env.HOSTDOC_DISTRIBUTION,
+    file?.distributionId,
+  );
+  const bucket = bucketS.value;
+  const region = regionS.value;
+  const domain = domainS.value;
+  const distributionId = distS.value;
 
   const serveRoot =
     flags.serveRoot ?? process.env.HOSTDOC_SERVE_ROOT ?? file?.serveRoot;
@@ -94,6 +120,67 @@ export function resolveConfig(flags: Overrides): Config {
     flags.scheme ??
     (process.env.HOSTDOC_SCHEME as "http" | "https" | undefined) ??
     file?.scheme;
+
+  // --- Explicit mode pin (B): --mode > HOSTDOC_MODE. Never read from file. ---
+  // Accept any case (e.g. S3-Website, CLOUDFRONT); normalize before matching,
+  // but echo the user's original spelling in the error.
+  const forcedRaw = flags.mode ?? process.env.HOSTDOC_MODE;
+  const forced = forcedRaw?.toLowerCase();
+  if (forcedRaw !== undefined && !MODES.includes(forced as Mode)) {
+    throw new Error(
+      `Invalid --mode / HOSTDOC_MODE: '${forcedRaw}'. Expected one of: ${MODES.join(", ")}.`,
+    );
+  }
+
+  if (forced === "self-hosted") {
+    if (!serveRoot) {
+      throw new Error(
+        "Forced mode 'self-hosted' requires serveRoot (--serve-root / HOSTDOC_SERVE_ROOT).",
+      );
+    }
+    if (bucket || region || domain || distributionId) {
+      warn(
+        "--mode self-hosted: ignoring bucket/region/domain/distribution from config/env.",
+      );
+    }
+    return { mode: "self-hosted", serveRoot, host, port, scheme };
+  }
+
+  if (forced === "s3-website") {
+    if (!bucket || !region) {
+      throw new Error(
+        "Forced mode 's3-website' requires bucket and region (--bucket/--region or HOSTDOC_BUCKET/HOSTDOC_REGION).",
+      );
+    }
+    if (domain || distributionId || serveRoot) {
+      warn(
+        "--mode s3-website: ignoring domain/distribution/serveRoot from config/env.",
+      );
+    }
+    return {
+      mode: "s3-website",
+      bucket,
+      region,
+      websiteEndpoint: websiteEndpoint(bucket, region),
+    };
+  }
+
+  if (forced === "cloudfront") {
+    if (!domain || !distributionId) {
+      throw new Error(
+        "Forced mode 'cloudfront' requires domain and distributionId (--domain/--distribution or HOSTDOC_DOMAIN/HOSTDOC_DISTRIBUTION).",
+      );
+    }
+    if (!bucket || !region) {
+      throw new Error(
+        "Forced mode 'cloudfront' also requires bucket and region. Run `hostdoc init --from-terraform <dir>`.",
+      );
+    }
+    if (serveRoot) {
+      warn("--mode cloudfront: ignoring serveRoot from config/env.");
+    }
+    return { mode: "cloudfront", bucket, region, domain, distributionId };
+  }
 
   // serveRoot is the self-hosted discriminator. Mixing it with AWS fields is a
   // mistake we surface rather than silently pick a mode.
@@ -121,6 +208,13 @@ export function resolveConfig(flags: Overrides): Config {
     if (!bucket || !region) {
       throw new Error(
         "Incomplete cloudfront config: bucket and region are required. Run `hostdoc init --from-terraform <dir>`.",
+      );
+    }
+    // Shadow (D): bucket supplied at higher precedence than domain, yet domain
+    // still derives mode to cloudfront — the bucket is unused for mode selection.
+    if (bucketS.level < domainS.level) {
+      warn(
+        "'bucket' set at higher precedence than 'domain', but 'domain' resolves the mode to cloudfront (bucket ignored for mode). Use --mode s3-website to force s3-website.",
       );
     }
     return { mode: "cloudfront", bucket, region, domain, distributionId };

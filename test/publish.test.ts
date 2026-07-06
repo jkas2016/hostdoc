@@ -86,6 +86,26 @@ describe("runPublish", () => {
     ).rejects.toThrow(/slug/i);
   });
 
+  it("threads the mode override so --mode forces s3-website over a cloudfront config", async () => {
+    // ambient config is cloudfront (env domain+distribution on top of bucket+region)
+    process.env.HOSTDOC_DOMAIN = "shared.example.com";
+    process.env.HOSTDOC_DISTRIBUTION = "DIST1";
+    writeFileSync(join(dir, "index.html"), "x");
+
+    const url = await runPublish({
+      path: dir,
+      slug: "doc1",
+      dryRun: true,
+      mode: "s3-website",
+    });
+    // without the mode override reaching resolveConfig this would be the
+    // cloudfront URL https://shared.example.com/doc1/
+    expect(url).toBe("http://b.s3-website-us-east-1.amazonaws.com/doc1/");
+
+    delete process.env.HOSTDOC_DOMAIN;
+    delete process.env.HOSTDOC_DISTRIBUTION;
+  });
+
   it("invalidates /<code>/* when overwriting in cloudfront mode", async () => {
     process.env.HOSTDOC_DOMAIN = "shared.example.com";
     process.env.HOSTDOC_DISTRIBUTION = "DIST1";

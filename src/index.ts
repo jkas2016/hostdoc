@@ -6,7 +6,7 @@ import { runInit } from "./commands/init.js";
 import { runProvision } from "./commands/provision.js";
 import { runDeprovision } from "./commands/deprovision.js";
 import { runDeprovisionSelfHosted } from "./commands/deprovision-selfhosted.js";
-import { infraDir, resolveConfig } from "./lib/config.js";
+import { infraDir, resolveConfig, type Mode } from "./lib/config.js";
 import { runPublish } from "./commands/publish.js";
 import { listDocs, formatRows } from "./commands/list.js";
 import { runRm } from "./commands/rm.js";
@@ -44,7 +44,11 @@ function withCommon(cmd: Command): Command {
     .option("--serve-root <path>", "local serve directory (self-hosted mode)")
     .option("--host <host>", "public host: DDNS/domain/static IP (self-hosted mode)")
     .option("--port <port>", "non-standard port (self-hosted mode)")
-    .option("--scheme <scheme>", "http|https (self-hosted mode)");
+    .option("--scheme <scheme>", "http|https (self-hosted mode)")
+    .option(
+      "--mode <mode>",
+      "force hosting mode: s3-website|cloudfront|self-hosted",
+    );
 }
 
 function overrides(o: OptionValues) {
@@ -58,6 +62,7 @@ function overrides(o: OptionValues) {
     host: o.host as string | undefined,
     port: o.port ? Number(o.port) : undefined,
     scheme: o.scheme as "http" | "https" | undefined,
+    mode: o.mode as Mode | undefined,
   };
 }
 
