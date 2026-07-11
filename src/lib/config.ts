@@ -210,11 +210,12 @@ export function resolveConfig(
         "Incomplete cloudfront config: bucket and region are required. Run `hostdoc init --from-terraform <dir>`.",
       );
     }
-    // Shadow (D): bucket supplied at higher precedence than domain, yet domain
-    // still derives mode to cloudfront — the bucket is unused for mode selection.
-    if (bucketS.level < domainS.level) {
+    // Shadow (D): an s3-website field (bucket or region) supplied at higher
+    // precedence than domain, yet domain still derives mode to cloudfront — the
+    // field is unused for mode selection. Warn once even if both are shadowed.
+    if (bucketS.level < domainS.level || regionS.level < domainS.level) {
       warn(
-        "'bucket' set at higher precedence than 'domain', but 'domain' resolves the mode to cloudfront (bucket ignored for mode). Use --mode s3-website to force s3-website.",
+        "'bucket'/'region' set at higher precedence than 'domain', but 'domain' resolves the mode to cloudfront (s3-website fields ignored for mode). Use --mode s3-website to force s3-website.",
       );
     }
     return { mode: "cloudfront", bucket, region, domain, distributionId };
