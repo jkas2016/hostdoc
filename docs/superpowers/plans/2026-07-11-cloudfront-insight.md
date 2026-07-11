@@ -434,26 +434,54 @@ git commit -m "feat: getObjectBytes S3 helper for gzip log reads (#43)"
 
 ---
 
-## Task 4: Config `logBucket` + init import (`src/lib/config.ts`, `src/commands/init.ts`)
+## Task 4: Config `logBucket` — interface + resolveConfig threading + init import
 
 **Files:**
-- Modify: `src/lib/config.ts` (add field to `Config`)
+- Modify: `src/lib/config.ts` (add field to `Config`; thread `logBucket` through the cloudfront branches of `resolveConfig`)
 - Modify: `src/commands/init.ts` (read optional output)
-- Test: `test/init.test.ts`
+- Test: `test/config.test.ts`, `test/init.test.ts`
 
 **Interfaces:**
-- Produces: `Config.logBucket?: string` (cloudfront-only, optional for backward compat).
+- Produces: `Config.logBucket?: string` (cloudfront-only, optional for backward compat), populated by `resolveConfig` from `HOSTDOC_LOG_BUCKET` env or the config file, and written by `init` from the `log_bucket_name` Terraform output.
 - Consumes: `readTerraformOutputs` output map in `init.ts`.
 
-- [ ] **Step 1: Write the failing test**
+**Why resolveConfig must thread it:** `resolveConfig` reconstructs `Config` from merged fields and its cloudfront branches (forced-mode and derived) currently return only `{ mode, bucket, region, domain, distributionId }`. Without adding `logBucket` here, a value saved in `config.json` by `init` is dropped at runtime and `cfg.logBucket` is always `undefined`. `logBucket` is NOT an `Overrides`/CLI-flag field for this slice — env + file only (consistent with hostdoc's precedence for non-flag fields like `serveRoot`).
 
-Inspect `test/init.test.ts` for how outputs are mocked (it stubs `readTerraformOutputs` or `execFileSync`). Add a test asserting `log_bucket_name` flows into config, and that its absence leaves `logBucket` undefined. Example (adapt to the file's existing mock style):
+- [ ] **Step 1: Write the failing tests**
 
 ```ts
-// test/init.test.ts — new cases
+// test/config.test.ts — add near the other cloudfront resolveConfig tests
+it("threads logBucket from the config file into a cloudfront config", () => {
+  saveConfig({
+    mode: "cloudfront",
+    bucket: "b",
+    region: "us-east-1",
+    domain: "d.example.com",
+    distributionId: "E1",
+    logBucket: "b-logs",
+  });
+  expect(resolveConfig({}).logBucket).toBe("b-logs");
+});
+
+it("lets HOSTDOC_LOG_BUCKET override the file logBucket", () => {
+  saveConfig({
+    mode: "cloudfront",
+    bucket: "b",
+    region: "us-east-1",
+    domain: "d.example.com",
+    distributionId: "E1",
+    logBucket: "file-logs",
+  });
+  process.env.HOSTDOC_LOG_BUCKET = "env-logs";
+  expect(resolveConfig({}).logBucket).toBe("env-logs");
+});
+```
+
+```ts
+// test/init.test.ts — new cases (adapt to the file's existing output-mock style)
 it("imports log_bucket_name into the config when present", () => {
-  // Arrange the same output-mock mechanism the other init tests use, adding:
-  //   log_bucket_name: { value: "my-logs" }  alongside bucket_name/region/distribution_id/site_domain
+  // Add log_bucket_name: { value: "my-logs" } alongside the existing mocked
+  // outputs (bucket_name/region/distribution_id/site_domain).
   const cfg = runInit({ dir: "/fake" });
   expect(cfg.logBucket).toBe("my-logs");
 });
@@ -465,10 +493,10 @@ it("leaves logBucket undefined when the output is absent (legacy infra)", () => 
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [ ] **Step 2: Run tests to verify they fail**
 
-Run: `npx vitest run test/init.test.ts`
-Expected: FAIL — `logBucket` is undefined in the present case / property not set.
+Run: `npx vitest run test/config.test.ts test/init.test.ts`
+Expected: FAIL — `logBucket` undefined (resolveConfig drops it; init doesn't set it).
 
 - [ ] **Step 3: Implement**
 
@@ -480,6 +508,20 @@ Expected: FAIL — `logBucket` is undefined in the present case / property not s
 ```
 
 ```ts
+// src/lib/config.ts — in resolveConfig, alongside the other field merges
+// (near serveRoot/host/port/scheme), add:
+  const logBucket = process.env.HOSTDOC_LOG_BUCKET ?? file?.logBucket;
+```
+
+```ts
+// src/lib/config.ts — add `logBucket` to BOTH cloudfront return objects:
+//   1) the forced-mode branch: `if (forced === "cloudfront") { ... return {`
+//   2) the derived branch:     `if (domain && distributionId) { ... return {`
+// Each becomes:
+    return { mode: "cloudfront", bucket, region, domain, distributionId, logBucket };
+```
+
+```ts
 // src/commands/init.ts — after building cfg, before saveConfig
   const logBucket = outputs["log_bucket_name"]?.value;
   if (typeof logBucket === "string" && logBucket) {
@@ -487,16 +529,16 @@ Expected: FAIL — `logBucket` is undefined in the present case / property not s
   }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [ ] **Step 4: Run tests to verify they pass**
 
-Run: `npx vitest run test/init.test.ts`
-Expected: PASS.
+Run: `npx vitest run test/config.test.ts test/init.test.ts`
+Expected: PASS (including the existing config/init cases — no regression).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/lib/config.ts src/commands/init.ts test/init.test.ts
-git commit -m "feat: import log_bucket_name output into cloudfront config (#43)"
+git add src/lib/config.ts src/commands/init.ts test/config.test.ts test/init.test.ts
+git commit -m "feat: thread cloudfront logBucket through resolveConfig + init (#43)"
 ```
 
 ---
@@ -588,7 +630,7 @@ describe("runInsight", () => {
 });
 ```
 
-Note: `HOSTDOC_LOG_BUCKET` is used only to drive this test through env. Wire it in Task 6 via `resolveConfig`? No — `logBucket` is not an `Overrides` field. Instead, read it in `runInsight` as `args`-independent config: resolve `logBucket` from `cfg.logBucket` OR `process.env.HOSTDOC_LOG_BUCKET` (env escape hatch for testing/BYO). Implement exactly as below.
+Note: `HOSTDOC_LOG_BUCKET` here is honored by `resolveConfig` (Task 4) — it populates `cfg.logBucket`, so `runInsight` reads only `cfg.logBucket` (no separate env read). The env var is the legitimate override path for `logBucket`, mirroring how the test sets the other cloudfront fields via `HOSTDOC_*`.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -637,7 +679,7 @@ export async function runInsight(args: InsightArgs & Overrides): Promise<string>
       `insight currently supports cloudfront mode only (resolved mode: ${cfg.mode}).`,
     );
   }
-  const logBucket = cfg.logBucket ?? process.env.HOSTDOC_LOG_BUCKET;
+  const logBucket = cfg.logBucket;
   if (!logBucket) {
     throw new Error(
       "No access-log bucket configured. Re-run `hostdoc provision` to enable " +
