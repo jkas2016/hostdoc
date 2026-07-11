@@ -67,6 +67,18 @@ describe("listDocs", () => {
     expect(rows[0].url).toBe("http://b.s3-website-us-east-1.amazonaws.com/team/q1/report/");
   });
 
+  it("threads a region override through to resolveConfig", async () => {
+    s3mock
+      .on(ListObjectsV2Command)
+      .resolves({ Contents: [{ Key: "_meta/a.json" }], IsTruncated: false });
+    s3mock
+      .on(GetObjectCommand, { Key: "_meta/a.json" })
+      .resolves({ Body: { transformToString: async () => JSON.stringify({ code: "a", slug: null, title: "A", createdAt: "2026-01-01T00:00:00Z", files: 1, bytes: 1, sourcePath: "/a" }) } as any });
+
+    const rows = await listDocs({ region: "eu-west-1" });
+    expect(rows[0].url).toBe("http://b.s3-website-eu-west-1.amazonaws.com/a/");
+  });
+
   it("skips a sidecar missing createdAt without crashing the sort", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     s3mock

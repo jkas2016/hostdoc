@@ -67,6 +67,12 @@ describe("resolveOpenUrl", () => {
       "http://b.s3-website-us-east-1.amazonaws.com/team/q1/report/",
     );
   });
+
+  it("threads bucket/region overrides through to resolveConfig", async () => {
+    expect(
+      await resolveOpenUrl({ id: "abc", bucket: "override-b", region: "eu-west-1" }),
+    ).toBe("http://override-b.s3-website-eu-west-1.amazonaws.com/abc/");
+  });
 });
 
 describe("describeConfig", () => {

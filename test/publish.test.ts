@@ -106,6 +106,20 @@ describe("runPublish", () => {
     delete process.env.HOSTDOC_DISTRIBUTION;
   });
 
+  it("threads a bucket override through to resolveConfig", async () => {
+    // A --bucket flag (highest precedence) must reach resolveConfig and win
+    // over the ambient env bucket. Guards against publish dropping an Overrides
+    // field on its way to resolveConfig.
+    writeFileSync(join(dir, "index.html"), "x");
+    const url = await runPublish({
+      path: dir,
+      slug: "doc1",
+      dryRun: true,
+      bucket: "override-b",
+    });
+    expect(url).toBe("http://override-b.s3-website-us-east-1.amazonaws.com/doc1/");
+  });
+
   it("invalidates /<code>/* when overwriting in cloudfront mode", async () => {
     process.env.HOSTDOC_DOMAIN = "shared.example.com";
     process.env.HOSTDOC_DISTRIBUTION = "DIST1";
