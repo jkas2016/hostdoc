@@ -84,6 +84,7 @@ Overwriting (`--force`) and `hostdoc rm` automatically invalidate
 ```bash
 hostdoc insight team/q1/report          # all available logs (~30 days)
 hostdoc insight team/q1/report --days 7 # last 7 days only
+hostdoc insight team/q1/report --since 2026-01-15   # logs on or after a date
 ```
 
 Shows page-view hits and an approximate unique-visitor count (by client IP)
