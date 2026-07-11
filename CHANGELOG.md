@@ -1,3 +1,11 @@
+# [1.3.0](https://github.com/jkas2016/hostdoc/compare/v1.2.1...v1.3.0) (2026-07-11)
+
+
+### Features
+
+* explicit --mode / HOSTDOC_MODE + mode-derivation footgun warning ([#39](https://github.com/jkas2016/hostdoc/issues/39)) ([#48](https://github.com/jkas2016/hostdoc/issues/48)) ([bc66698](https://github.com/jkas2016/hostdoc/commit/bc66698b1ef5d4dd24272b32da64df55fc6af8d2))
+* self-hosted hosting mode — publish to your own NAS/PC ([#41](https://github.com/jkas2016/hostdoc/issues/41)) ([1aebec6](https://github.com/jkas2016/hostdoc/commit/1aebec6168765b3c41b42bad102cef91bf2d4c07))
+
 ## [1.2.1](https://github.com/jkas2016/hostdoc/compare/v1.2.0...v1.2.1) (2026-07-04)
 
 
