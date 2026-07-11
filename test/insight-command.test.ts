@@ -64,4 +64,10 @@ describe("runInsight", () => {
     delete process.env.HOSTDOC_LOG_BUCKET;
     await expect(runInsight({ code: "abc" })).rejects.toThrow(/provision/i);
   });
+
+  it("rejects a non-positive-integer --days value", async () => {
+    await expect(runInsight({ code: "abc", days: NaN })).rejects.toThrow(
+      /positive integer/i,
+    );
+  });
 });

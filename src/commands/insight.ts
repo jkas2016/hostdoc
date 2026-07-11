@@ -46,6 +46,12 @@ export async function runInsight(args: InsightArgs & Overrides): Promise<string>
   if (!isValidPath(args.code) && !isValidCode(args.code)) {
     throw new Error(`Invalid code: ${args.code}`);
   }
+  if (
+    args.days !== undefined &&
+    (!Number.isInteger(args.days) || args.days <= 0)
+  ) {
+    throw new Error("--days must be a positive integer.");
+  }
 
   const since =
     args.since ?? (args.days ? dateDaysAgo(args.days, new Date()) : undefined);
