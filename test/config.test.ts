@@ -31,6 +31,7 @@ const ENV_KEYS = [
   "HOSTDOC_PORT",
   "HOSTDOC_SCHEME",
   "HOSTDOC_MODE",
+  "HOSTDOC_LOG_BUCKET",
 ];
 const saved: Record<string, string | undefined> = {};
 
@@ -117,6 +118,29 @@ describe("resolveConfig", () => {
     });
     expect(cfg.mode).toBe("cloudfront");
     expect(cfg.domain).toBe("shared.example.com");
+  });
+  it("threads logBucket from the config file into a cloudfront config", () => {
+    saveConfig({
+      mode: "cloudfront",
+      bucket: "b",
+      region: "us-east-1",
+      domain: "d.example.com",
+      distributionId: "E1",
+      logBucket: "b-logs",
+    });
+    expect(resolveConfig({}).logBucket).toBe("b-logs");
+  });
+  it("lets HOSTDOC_LOG_BUCKET override the file logBucket", () => {
+    saveConfig({
+      mode: "cloudfront",
+      bucket: "b",
+      region: "us-east-1",
+      domain: "d.example.com",
+      distributionId: "E1",
+      logBucket: "file-logs",
+    });
+    process.env.HOSTDOC_LOG_BUCKET = "env-logs";
+    expect(resolveConfig({}).logBucket).toBe("env-logs");
   });
   it("flags override the file", () => {
     saveConfig({
