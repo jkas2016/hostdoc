@@ -82,6 +82,24 @@ describe("runRm", () => {
     delete process.env.HOSTDOC_DISTRIBUTION;
   });
 
+  it("threads domain/distribution overrides through to resolveConfig (cloudfront)", async () => {
+    // ambient env is s3-website (bucket+region). Passing domain+distribution as
+    // flags must reach resolveConfig and derive cloudfront, which invalidates.
+    s3mock
+      .on(ListObjectsV2Command)
+      .resolves({ Contents: [{ Key: "doc1/index.html" }], IsTruncated: false });
+    s3mock.on(DeleteObjectsCommand).resolves({});
+
+    await runRm({
+      id: "doc1",
+      yes: true,
+      domain: "shared.example.com",
+      distribution: "DIST9",
+    });
+
+    expect(cfMock.commandCalls(CreateInvalidationCommand)).toHaveLength(1);
+  });
+
   it.each(["_meta", "../escape", "a b", "x//y", "x/_y", "x?y"])(
     "rejects invalid id %j before deleting anything",
     async (id) => {
