@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { resolveConfig, type Mode } from "../lib/config.js";
+import { resolveConfig, type Overrides } from "../lib/config.js";
 import { ensureHost } from "../lib/host.js";
 import { makeBackend, type StorageBackend } from "../lib/backend.js";
 import { generateCode, isValidPath } from "../lib/code.js";
@@ -11,23 +11,20 @@ import { mapLimit } from "../lib/concurrency.js";
 
 const UPLOAD_CONCURRENCY = 8;
 
-export interface PublishArgs {
+/**
+ * Publish-specific fields plus the shared config Overrides. Intersecting with
+ * Overrides (rather than re-listing bucket/region/domain/... by hand) keeps a
+ * single source of truth: a new Overrides field flows straight to resolveConfig
+ * without a second place to update.
+ */
+export type PublishArgs = {
   path: string;
   slug?: string;
   title?: string;
   force?: boolean;
   dryRun?: boolean;
-  region?: string;
   profile?: string;
-  bucket?: string;
-  domain?: string;
-  distribution?: string;
-  serveRoot?: string;
-  host?: string;
-  port?: number;
-  scheme?: "http" | "https";
-  mode?: Mode;
-}
+} & Overrides;
 
 async function uniqueCode(backend: StorageBackend): Promise<string> {
   for (let i = 0; i < 5; i++) {
@@ -44,17 +41,9 @@ async function deriveTitle(uploads: Upload[]): Promise<string | null> {
 }
 
 export async function runPublish(args: PublishArgs): Promise<string> {
-  const cfg = await ensureHost(resolveConfig({
-    bucket: args.bucket,
-    region: args.region,
-    domain: args.domain,
-    distribution: args.distribution,
-    serveRoot: args.serveRoot,
-    host: args.host,
-    port: args.port,
-    scheme: args.scheme,
-    mode: args.mode,
-  }));
+  // args is `PublishArgs & Overrides`; resolveConfig reads only the Overrides
+  // keys and ignores the publish-specific extras (path, slug, profile, ...).
+  const cfg = await ensureHost(resolveConfig(args));
   const backend = makeBackend(cfg, { profile: args.profile });
   const uploads = await collectUploads(args.path);
 

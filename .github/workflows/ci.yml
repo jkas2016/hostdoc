@@ -17,3 +17,15 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm test
+
+  # infra/ ships inside the npm package (dist/templates/infra/), so the HCL is a
+  # released artifact like the JS. fmt/validate need no AWS credentials and make
+  # no AWS calls (provider download only) — plan/apply stay local-only.
+  terraform-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform -chdir=infra fmt -check -diff
+      - run: terraform -chdir=infra init -backend=false
+      - run: terraform -chdir=infra validate

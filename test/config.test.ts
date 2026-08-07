@@ -313,6 +313,40 @@ describe("resolveConfig shadow warning (higher-precedence bucket vs config domai
     expect(warnings[0]).toMatch(/--mode s3-website/);
   });
 
+  it("warns when only an env region is shadowed by a config-file domain", () => {
+    // bucket comes from the file (same precedence as domain, not shadowed);
+    // only region is supplied at higher precedence. It is still ignored for
+    // mode selection, so it must warn just like a shadowed bucket does.
+    saveConfig({
+      mode: "cloudfront",
+      bucket: "fileb",
+      region: "us-west-2",
+      domain: "shared.example.com",
+      distributionId: "E1",
+    });
+    process.env.HOSTDOC_REGION = "us-east-1";
+    const warnings: string[] = [];
+    const cfg = resolveConfig({}, { warn: (m) => warnings.push(m) });
+    expect(cfg.mode).toBe("cloudfront");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/--mode s3-website/);
+  });
+
+  it("emits a single warning when both bucket and region are shadowed", () => {
+    saveConfig({
+      mode: "cloudfront",
+      bucket: "fileb",
+      region: "us-west-2",
+      domain: "shared.example.com",
+      distributionId: "E1",
+    });
+    process.env.HOSTDOC_BUCKET = "envb";
+    process.env.HOSTDOC_REGION = "us-east-1";
+    const warnings: string[] = [];
+    resolveConfig({}, { warn: (m) => warnings.push(m) });
+    expect(warnings).toHaveLength(1);
+  });
+
   it("does not warn for a pure cloudfront config (all fields from file)", () => {
     saveConfig({
       mode: "cloudfront",
