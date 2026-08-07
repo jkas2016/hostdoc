@@ -28,3 +28,9 @@ variable "create_publisher_user" {
   default     = false
   description = "Create a dedicated least-privilege IAM publisher user + access key. The secret is stored in plaintext in terraform.tfstate — keep state private and rotate/destroy the key when done (see outputs.tf)."
 }
+
+variable "log_retention_days" {
+  description = "Days to retain CloudFront access logs before S3 lifecycle expiry."
+  type        = number
+  default     = 30
+}

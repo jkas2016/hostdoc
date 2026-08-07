@@ -96,3 +96,18 @@ export async function getJson<T = unknown>(
   const text = await (res.Body as { transformToString(): Promise<string> }).transformToString();
   return JSON.parse(text) as T;
 }
+
+export async function getObjectBytes(
+  s3: S3Client,
+  bucket: string,
+  key: string,
+): Promise<Buffer> {
+  const res = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  if (!res.Body) {
+    throw new Error(`Empty response body for ${key}`);
+  }
+  const bytes = await (
+    res.Body as { transformToByteArray(): Promise<Uint8Array> }
+  ).transformToByteArray();
+  return Buffer.from(bytes);
+}

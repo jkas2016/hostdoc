@@ -39,6 +39,10 @@ export function runInit(args: { dir: string }): Config {
     distributionId: get("distribution_id"),
     domain: get("site_domain"),
   };
+  const logBucket = outputs["log_bucket_name"]?.value;
+  if (typeof logBucket === "string" && logBucket) {
+    cfg.logBucket = logBucket;
+  }
   saveConfig(cfg);
   return cfg;
 }

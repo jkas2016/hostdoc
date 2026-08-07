@@ -56,3 +56,7 @@ output "publisher_secret_access_key" {
   value     = var.create_publisher_user ? aws_iam_access_key.publisher[0].secret : null
   sensitive = true
 }
+
+output "log_bucket_name" {
+  value = aws_s3_bucket.logs.id
+}

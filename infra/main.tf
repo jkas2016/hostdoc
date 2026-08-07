@@ -200,3 +200,95 @@ resource "aws_iam_user_policy" "publisher" {
   user   = aws_iam_user.publisher[0].name
   policy = local.publisher_policy_json
 }
+
+# --- Access-log bucket (private; CloudFront standard logging v2 destination) ---
+resource "aws_s3_bucket" "logs" {
+  bucket = "${local.bucket_name}-logs"
+}
+
+resource "aws_s3_bucket_public_access_block" "logs" {
+  bucket                  = aws_s3_bucket.logs.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "logs" {
+  bucket = aws_s3_bucket.logs.id
+  rule {
+    id     = "expire-logs"
+    status = "Enabled"
+    filter {}
+    expiration {
+      days = var.log_retention_days
+    }
+  }
+}
+
+# Allow the CloudWatch vended-logs delivery service to write objects.
+resource "aws_s3_bucket_policy" "logs" {
+  depends_on = [aws_s3_bucket_public_access_block.logs]
+  bucket     = aws_s3_bucket.logs.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AWSLogsDeliveryWrite"
+      Effect    = "Allow"
+      Principal = { Service = "delivery.logs.amazonaws.com" }
+      Action    = "s3:PutObject"
+      Resource  = "${aws_s3_bucket.logs.arn}/*"
+      Condition = {
+        StringEquals = {
+          "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          "s3:x-amz-acl"      = "bucket-owner-full-control"
+        }
+        ArnLike = {
+          "aws:SourceArn" = "arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:delivery-source:*"
+        }
+      }
+    }]
+  })
+}
+
+# --- Standard logging (v2) delivery pipeline (must be us-east-1) ---
+resource "aws_cloudwatch_log_delivery_source" "cf" {
+  provider     = aws.us_east_1
+  name         = "${replace(local.site_domain, ".", "-")}-access-logs"
+  log_type     = "ACCESS_LOGS"
+  resource_arn = aws_cloudfront_distribution.site.arn
+}
+
+resource "aws_cloudwatch_log_delivery_destination" "cf" {
+  provider      = aws.us_east_1
+  name          = "${replace(local.site_domain, ".", "-")}-s3-dest"
+  output_format = "w3c"
+
+  delivery_destination_configuration {
+    destination_resource_arn = aws_s3_bucket.logs.arn
+  }
+}
+
+resource "aws_cloudwatch_log_delivery" "cf" {
+  provider                 = aws.us_east_1
+  delivery_source_name     = aws_cloudwatch_log_delivery_source.cf.name
+  delivery_destination_arn = aws_cloudwatch_log_delivery_destination.cf.arn
+  field_delimiter          = "\t"
+
+  record_fields = [
+    "date",
+    "time",
+    "c-ip",
+    "cs-uri-stem",
+    "sc-status",
+    "cs(User-Agent)",
+    "x-edge-result-type",
+  ]
+
+  s3_delivery_configuration {
+    enable_hive_compatible_path = false
+    suffix_path                 = "{DistributionId}/{yyyy}/{MM}/{dd}/{HH}"
+  }
+
+  depends_on = [aws_s3_bucket_policy.logs]
+}

@@ -47,4 +47,24 @@ describe("runInit", () => {
     mockExec.mockReturnValue(JSON.stringify({ region: { value: "us-east-1" } }));
     expect(() => runInit({ dir: "./infra" })).toThrow(/bucket_name/);
   });
+
+  it("imports log_bucket_name into the config when present", () => {
+    mockExec.mockReturnValue(
+      JSON.stringify({
+        bucket_name: { value: "shared.example.com", type: "string" },
+        region: { value: "us-east-1", type: "string" },
+        distribution_id: { value: "E123ABC", type: "string" },
+        site_domain: { value: "shared.example.com", type: "string" },
+        log_bucket_name: { value: "my-logs", type: "string" },
+      }),
+    );
+    const cfg = runInit({ dir: "./infra" });
+    expect(cfg.logBucket).toBe("my-logs");
+  });
+
+  it("leaves logBucket undefined when the output is absent (legacy infra)", () => {
+    mockExec.mockReturnValue(FIXTURE);
+    const cfg = runInit({ dir: "./infra" });
+    expect(cfg.logBucket).toBeUndefined();
+  });
 });

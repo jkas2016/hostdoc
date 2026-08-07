@@ -11,6 +11,7 @@ import { runPublish } from "./commands/publish.js";
 import { listDocs, formatRows } from "./commands/list.js";
 import { runRm } from "./commands/rm.js";
 import { runOpen, openPublishedUrl } from "./commands/open.js";
+import { runInsight } from "./commands/insight.js";
 import { describeConfig } from "./commands/config.js";
 import { runSetupSelfHosted, runInstallSelfHosted } from "./commands/setup-selfhosted.js";
 import { onPath } from "./lib/which.js";
@@ -301,6 +302,25 @@ withCommon(program.command("open <id>"))
   .action(async (id, opts) => {
     try {
       console.log(await runOpen({ id, ...overrides(opts) }));
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+withCommon(program.command("insight <code>"))
+  .description("Show visit stats (hits + approx unique visitors) for a published document (cloudfront)")
+  .option("--days <n>", "only scan the last N days of logs")
+  .option("--since <date>", "only scan logs on or after YYYY-MM-DD")
+  .action(async (code, opts) => {
+    try {
+      console.log(
+        await runInsight({
+          code,
+          days: opts.days ? Number(opts.days) : undefined,
+          since: opts.since,
+          ...overrides(opts),
+        }),
+      );
     } catch (err) {
       fail(err);
     }

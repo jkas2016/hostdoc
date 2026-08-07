@@ -14,6 +14,7 @@ export interface Config {
   websiteEndpoint?: string; // s3-website
   distributionId?: string; // cloudfront
   domain?: string; // cloudfront
+  logBucket?: string; // cloudfront access-log bucket (optional; enables `insight`)
   // self-hosted
   serveRoot?: string;
   host?: string; // DDNS/domain/static IP; if unset, public IP is auto-detected
@@ -120,6 +121,7 @@ export function resolveConfig(
     flags.scheme ??
     (process.env.HOSTDOC_SCHEME as "http" | "https" | undefined) ??
     file?.scheme;
+  const logBucket = process.env.HOSTDOC_LOG_BUCKET ?? file?.logBucket;
 
   // --- Explicit mode pin (B): --mode > HOSTDOC_MODE. Never read from file. ---
   // Accept any case (e.g. S3-Website, CLOUDFRONT); normalize before matching,
@@ -179,7 +181,7 @@ export function resolveConfig(
     if (serveRoot) {
       warn("--mode cloudfront: ignoring serveRoot from config/env.");
     }
-    return { mode: "cloudfront", bucket, region, domain, distributionId };
+    return { mode: "cloudfront", bucket, region, domain, distributionId, logBucket };
   }
 
   // serveRoot is the self-hosted discriminator. Mixing it with AWS fields is a
@@ -218,7 +220,7 @@ export function resolveConfig(
         "'bucket'/'region' set at higher precedence than 'domain', but 'domain' resolves the mode to cloudfront (s3-website fields ignored for mode). Use --mode s3-website to force s3-website.",
       );
     }
-    return { mode: "cloudfront", bucket, region, domain, distributionId };
+    return { mode: "cloudfront", bucket, region, domain, distributionId, logBucket };
   }
 
   if (bucket && region) {
